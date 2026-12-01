@@ -295,6 +295,8 @@ export const sendCircleMessage = mutation({
     isSilent: v.optional(v.boolean()),
     voiceDuration: v.optional(v.number()),
     pollId: v.optional(v.id("polls")),
+    message_type: v.optional(v.string()),
+    match_id: v.optional(v.id("game_matches")),
   },
   handler: async (ctx, args) => {
     // Verify membership
@@ -320,6 +322,8 @@ export const sendCircleMessage = mutation({
       isSilent: args.isSilent || false,
       voiceDuration: args.voiceDuration,
       pollId: args.pollId,
+      message_type: args.message_type,
+      match_id: args.match_id,
       createdAt: Date.now(),
     });
 

@@ -6,6 +6,7 @@ import {
   Phone,
   Download,
   Plus,
+  Gamepad2,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
 import { usePWAInstall } from '../hooks/usePWAInstall.js';
@@ -17,6 +18,7 @@ interface NavigationRailProps {
   pendingRequestsCount?: number;
   circlesCount?: number;
   onQuickCompose?: () => void;
+  onOpenArcade?: () => void;
 }
 
 export const NavigationRail: React.FC<NavigationRailProps> = ({
@@ -26,6 +28,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   pendingRequestsCount = 0,
   circlesCount = 0,
   onQuickCompose,
+  onOpenArcade,
 }) => {
   const { user } = useAuth();
   const { isInstallable, promptInstall } = usePWAInstall();
@@ -134,6 +137,18 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           >
             <Phone className="w-5 h-5" />
           </button>
+
+          {/* GamePigeon Arcade Quick Launch */}
+          {onOpenArcade && (
+            <button
+              type="button"
+              onClick={onOpenArcade}
+              className="w-10 h-10 rounded-xl flex items-center justify-center relative transition-all group dark:bg-emerald-500/15 dark:text-emerald-400 dark:border dark:border-emerald-500/30 dark:hover:bg-emerald-500/25 bg-emerald-50 text-emerald-600 border border-emerald-200 hover:bg-emerald-100 shadow-xs active:scale-95"
+              title="GamePigeon Mini-Games Arcade"
+            >
+              <Gamepad2 className="w-5 h-5" />
+            </button>
+          )}
         </nav>
       </div>
 

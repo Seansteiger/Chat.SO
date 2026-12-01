@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { EmojiSetId, EMOJI_SETS, EmojiSetDefinition } from '../constants/emojiSets.js';
 
-const STORAGE_KEY = 'chatso_emoji_set_v1';
+const STORAGE_KEY = 'chatso_emoji_set_v2';
 const EVENT_KEY = 'chatso:emoji_set_changed';
 
 export function useEmojiSet() {
@@ -10,7 +10,7 @@ export function useEmojiSet() {
       const saved = localStorage.getItem(STORAGE_KEY) as EmojiSetId;
       if (saved && EMOJI_SETS[saved]) return saved;
     }
-    return 'hybrid';
+    return 'telegram';
   });
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export function useEmojiSet() {
     }
   }, []);
 
-  const currentSet: EmojiSetDefinition = EMOJI_SETS[setId] || EMOJI_SETS.hybrid;
+  const currentSet: EmojiSetDefinition = EMOJI_SETS[setId] || EMOJI_SETS.telegram;
 
   return {
     setId,

@@ -4,6 +4,28 @@ import { MAX_FILE_SIZE_BYTES } from './file.js';
 export const MessageStatusEnum = z.enum(['SENT', 'DELIVERED', 'READ']);
 export type MessageStatus = z.infer<typeof MessageStatusEnum>;
 
+export const GameTypeEnum = z.enum([
+  'pool_8ball',
+  'connect4',
+  'chess',
+  'archery',
+  'wordle',
+  'flagged',
+  'mind_meld',
+  'mutual_unlock',
+  'first_impressions',
+  'two_truths',
+  'pass_the_aux',
+  'camera_roulette',
+  'hot_takes',
+  'coop_draft',
+  'plot_twist',
+]);
+export type GameType = z.infer<typeof GameTypeEnum>;
+
+export const GameMatchStatusEnum = z.enum(['active', 'completed', 'abandoned']);
+export type GameMatchStatus = z.infer<typeof GameMatchStatusEnum>;
+
 export const SendMessageSchema = z.object({
   clientMessageId: z.string().uuid('clientMessageId must be a valid UUID'),
   recipientId: z.string().optional(),
@@ -17,8 +39,10 @@ export const SendMessageSchema = z.object({
   isSilent: z.boolean().optional(),
   voiceDuration: z.number().optional(),
   pollId: z.string().optional(),
-}).refine((data) => data.content.trim().length > 0 || !!data.attachmentUrl || !!data.pollId, {
-  message: 'Message must contain either text content, an attachment, or a poll',
+  messageType: z.enum(['text', 'game_turn']).optional(),
+  matchId: z.string().optional(),
+}).refine((data) => data.content.trim().length > 0 || !!data.attachmentUrl || !!data.pollId || !!data.matchId || data.messageType === 'game_turn', {
+  message: 'Message must contain either text content, an attachment, a poll, or a game turn',
   path: ['content'],
 });
 
@@ -57,11 +81,33 @@ export const MessageDtoSchema = z.object({
   isPinned: z.boolean().nullable().optional(),
   voiceDuration: z.number().nullable().optional(),
   pollId: z.string().nullable().optional(),
+  messageType: z.string().nullable().optional(),
+  matchId: z.string().nullable().optional(),
   reactions: z.array(ReactionSummarySchema).optional(),
   createdAt: z.string().or(z.date()),
 });
 
 export type MessageDto = z.infer<typeof MessageDtoSchema>;
+
+export const GameMatchDtoSchema = z.object({
+  id: z.string(),
+  chatId: z.string(),
+  conversationId: z.string().optional(),
+  circleId: z.string().optional(),
+  gameType: GameTypeEnum,
+  players: z.array(z.string()),
+  turnUserId: z.string(),
+  turnNumber: z.number(),
+  status: GameMatchStatusEnum,
+  winnerId: z.string().nullable().optional(),
+  previousState: z.any().optional(),
+  lastMove: z.any().optional(),
+  currentState: z.any().optional(),
+  previewImage: z.string().nullable().optional(),
+  createdAt: z.number().or(z.string()),
+  updatedAt: z.number().or(z.string()),
+});
+export type GameMatchDto = z.infer<typeof GameMatchDtoSchema>;
 
 export const ChatHistoryQuerySchema = z.object({
   cursor: z.string().uuid().optional(),

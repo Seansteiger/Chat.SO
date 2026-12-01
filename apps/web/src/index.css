@@ -34,7 +34,29 @@
     color: var(--text-primary);
     font-family: -apple-system, BlinkMacSystemFont, 'Geist', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
     transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  body {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input, textarea, [contenteditable="true"], pre, code {
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  img,
+  .chatso-bubble img,
+  .chatso-header img {
+    -webkit-user-drag: none;
+    user-drag: none;
+    -webkit-touch-callout: none;
   }
 
   h1, h2, h3, h4 {
@@ -928,4 +950,93 @@
 [data-theme="noisy-cartoon"] .chatso-bottom-nav span {
   color: #000000 !important;
   font-weight: 800 !important;
+}
+
+/* ==========================================================================
+   TELEGRAM ANIMATED EMOJIS & STICKERS
+   ========================================================================== */
+@keyframes telemoji-spring-bounce {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  20% {
+    transform: scale(1.28, 0.86) rotate(-4deg);
+  }
+  45% {
+    transform: scale(0.9, 1.14) rotate(3deg);
+  }
+  70% {
+    transform: scale(1.08, 0.96) rotate(-1deg);
+  }
+  85% {
+    transform: scale(0.98, 1.02) rotate(0deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes telemoji-particle-burst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.35) rotate(0deg);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tx, 0px)), calc(-50% + var(--ty, -36px))) scale(var(--pscale, 1)) rotate(var(--rot, 25deg));
+  }
+}
+
+@keyframes telemoji-sticker-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) translateY(10px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06) translateY(-2px);
+  }
+  82% {
+    transform: scale(0.97) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes telemoji-burst-ring {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+
+.telemoji-bounce-active {
+  animation: telemoji-spring-bounce 580ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.telemoji-particle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+  user-select: none;
+  animation: telemoji-particle-burst 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.telemoji-sticker-enter {
+  animation: telemoji-sticker-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.telemoji-burst-ring {
+  animation: telemoji-burst-ring 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

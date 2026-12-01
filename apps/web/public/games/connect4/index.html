@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Connect 4 — GamePigeon 4-in-a-Row</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #09090b;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+      color: #f8fafc;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Top Scoreboard HUD */
+    #hud-header {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .hud-left, .hud-right, .hud-center {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .player-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 9999px;
+      padding: 6px 14px 6px 8px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .player-card.active-turn {
+      border-color: rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .player-card.active-turn.red-active {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.08);
+    }
+
+    .player-card.active-turn.yellow-active {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      background: rgba(250, 204, 21, 0.08);
+    }
+
+    .player-disc-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+      position: relative;
+    }
+
+    .disc-icon-red {
+      background: radial-gradient(circle at 35% 35%, #ff8080 0%, #ef4444 45%, #b91c1c 80%, #7f1d1d 100%);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+    }
+
+    .disc-icon-yellow {
+      background: radial-gradient(circle at 35% 35%, #fff176 0%, #facc15 45%, #ca8a04 80%, #854d0e 100%);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+    }
+
+    .player-info {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .player-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: #f1f5f9;
+      letter-spacing: -0.01em;
+      max-width: 95px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .player-subtext {
+      font-size: 10px;
+      color: #94a3b8;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Center Match Pill */
+    .hud-center {
+      flex-direction: column;
+      gap: 2px;
+      text-align: center;
+    }
+
+    .match-title-pill {
+      background: rgba(15, 23, 42, 0.65);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 9999px;
+      padding: 4px 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      font-variant-numeric: tabular-nums;
+      color: #38bdf8;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .match-status-subtext {
+      font-size: 11px;
+      font-weight: 500;
+      color: #cbd5e1;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+      transition: color 0.2s ease;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .is-embedded #btn-mute {
+      display: none !important;
+    }
+
+    /* Action Buttons */
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.72);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      transition: all 0.2s ease;
+      touch-action: manipulation;
+    }
+
+    .icon-btn:hover {
+      background: rgba(30, 41, 59, 0.85);
+      border-color: rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      transform: scale(1.05);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .reset-btn {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 9999px;
+      background: rgba(30, 58, 138, 0.75);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      color: #eff6ff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      transition: all 0.2s ease;
+      pointer-events: auto;
+    }
+
+    .reset-btn.visible {
+      display: inline-flex;
+    }
+
+    .reset-btn:hover {
+      background: rgba(37, 99, 235, 0.85);
+      border-color: rgba(147, 197, 253, 0.5);
+    }
+
+    /* Canvas */
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    @media (max-width: 520px) {
+      #hud-header {
+        padding: 8px 10px;
+      }
+      .player-card {
+        padding: 4px 10px 4px 6px;
+        gap: 6px;
+      }
+      .player-disc-icon {
+        width: 20px;
+        height: 20px;
+      }
+      .player-name {
+        font-size: 11.5px;
+        max-width: 65px;
+      }
+      .player-subtext {
+        font-size: 9px;
+      }
+      .match-title-pill {
+        font-size: 10px;
+        padding: 3px 10px;
+      }
+      .match-status-subtext {
+        font-size: 10px;
+      }
+      .icon-btn {
+        width: 32px;
+        height: 32px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <header id="hud-header">
+      <div class="hud-left">
+        <div class="player-card active-turn red-active" id="card-p1">
+          <span class="player-disc-icon disc-icon-red"></span>
+          <div class="player-info">
+            <span class="player-name" id="name-p1">Player 1</span>
+            <span class="player-subtext" id="role-p1">Crimson Red</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="match-title-pill">
+          <span>4-IN-A-ROW</span>
+        </div>
+        <div class="match-status-subtext" id="status-subtext">Your Turn — Drop a Disc</div>
+      </div>
+
+      <div class="hud-right">
+        <div class="player-card" id="card-p2">
+          <span class="player-disc-icon disc-icon-yellow"></span>
+          <div class="player-info">
+            <span class="player-name" id="name-p2">Player 2</span>
+            <span class="player-subtext" id="role-p2">Golden Yellow</span>
+          </div>
+        </div>
+        <button class="reset-btn" id="btn-restart" title="New Game">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 21h5v-5"/>
+          </svg>
+          <span>Rematch</span>
+        </button>
+        <button class="icon-btn" id="btn-mute" title="Toggle Sound">
+          <svg id="icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="icon-sound-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <canvas id="gameCanvas"></canvas>
+  </div>
+
+  <script type="module">
+    import { GameBridge } from '../shared/GameBridge.js?v=17';
+    import { SoundFX } from '../shared/SoundFX.js?v=17';
+
+    // --- GAME CONSTANTS ---
+    const COLS = 7;
+    const ROWS = 6;
+    const PIECE_NONE = 0;
+    const PIECE_RED = 1;
+    const PIECE_YELLOW = 2;
+
+    // --- CANVAS & SYSTEM STATE ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let dpr = window.devicePixelRatio || 1;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    // Board layout metrics
+    let cellSize = 64;
+    let boardW = COLS * cellSize;
+    let boardH = ROWS * cellSize;
+    let framePadX = 22;
+    let framePadTop = 20;
+    let framePadBottom = 26;
+    let outerW = boardW + framePadX * 2;
+    let outerH = boardH + framePadTop + framePadBottom;
+    let boardLeft = (width - outerW) / 2 + framePadX;
+    let boardTop = (height - outerH) / 2 + framePadTop + 14;
+    let slotRadius = cellSize * 0.395;
+    let discRadius = cellSize * 0.395;
+    let previewY = boardTop - cellSize * 0.82;
+
+    // Offscreen cached front mask
+    let offscreenBoard = document.createElement('canvas');
+    let offscreenCtx = offscreenBoard.getContext('2d');
+    let offscreenNeedsUpdate = true;
+
+    // Board model: 6 rows x 7 cols (0 = empty, 1 = red, 2 = yellow)
+    let board = Array(ROWS).fill(null).map(() => Array(COLS).fill(PIECE_NONE));
+
+    // Interaction & Animation State
+    let hoverCol = -1;
+    let currentPreviewX = 0;
+    let targetPreviewX = 0;
+    let hasPointer = false;
+    let isReplaying = false;
+    let isLocalDropAnimating = false;
+    let isBotThinking = false;
+    let botTurnToken = 0;
+    let animatedPreview = null; // { piece } during bot or replay preview slide
+
+    // Falling / Bouncing Disc
+    let activeDrop = null;
+
+    // Win & Particle State
+    let winningCells = null; // Array of { r, c }
+    let winnerPiece = null;
+    let confettiParticles = [];
+
+    // Timing
+    let lastTime = performance.now();
+    let globalTime = 0;
+
+    // DOM Elements
+    const cardP1 = document.getElementById('card-p1');
+    const cardP2 = document.getElementById('card-p2');
+    const nameP1 = document.getElementById('name-p1');
+    const nameP2 = document.getElementById('name-p2');
+    const roleP1 = document.getElementById('role-p1');
+    const roleP2 = document.getElementById('role-p2');
+    const statusSubtext = document.getElementById('status-subtext');
+    const btnMute = document.getElementById('btn-mute');
+    const iconSoundOn = document.getElementById('icon-sound-on');
+    const iconSoundOff = document.getElementById('icon-sound-off');
+    const btnRestart = document.getElementById('btn-restart');
+
+    // --- SOUND MUTE TOGGLE ---
+    function updateMuteButtonUI() {
+      if (SoundFX.muted) {
+        iconSoundOn.style.display = 'none';
+        iconSoundOff.style.display = 'block';
+      } else {
+        iconSoundOn.style.display = 'block';
+        iconSoundOff.style.display = 'none';
+      }
+    }
+    updateMuteButtonUI();
+
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+      if (btnMute) btnMute.style.display = 'none';
+    }
+
+    btnMute.addEventListener('click', (e) => {
+      e.stopPropagation();
+      SoundFX.toggleMute();
+      updateMuteButtonUI();
+    });
+
+    btnRestart.addEventListener('click', (e) => {
+      e.stopPropagation();
+      botTurnToken++;
+      isBotThinking = false;
+      resetBoard();
+      btnRestart.classList.remove('visible');
+      if (GameBridge.state.isSolo && !GameBridge.state.isBotMatch) {
+        GameBridge.isLocked = false;
+        updateTurnDisplay();
+      }
+    });
+
+    // --- SIZING & HIDPI RETINA ---
+    function resizeCanvas() {
+      dpr = window.devicePixelRatio || 1;
+      width = window.innerWidth;
+      height = window.innerHeight;
+
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = width + 'px';
+      canvas.style.height = height + 'px';
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.scale(dpr, dpr);
+
+      // Compute optimal cell size
+      const isCompact = width < 500;
+      const maxW = isCompact ? width - 36 : width - 40;
+      const maxH = isCompact ? height - 150 : height - 170; // room for top HUD and bottom table shadow
+      cellSize = isCompact
+        ? Math.min(maxW / 7.8, (height - 155) / 7.4)
+        : Math.min(maxW / 7.6, maxH / 7.2);
+      cellSize = Math.max(isCompact ? 34 : 38, Math.min(cellSize, 78));
+
+      boardW = COLS * cellSize;
+      boardH = ROWS * cellSize;
+      framePadX = cellSize * 0.34;
+      framePadTop = cellSize * 0.32;
+      framePadBottom = cellSize * 0.44;
+      outerW = boardW + framePadX * 2;
+      outerH = boardH + framePadTop + framePadBottom;
+      boardLeft = (width - outerW) / 2 + framePadX;
+      boardTop = isCompact
+        ? Math.max(96, (height - outerH) / 2 + framePadTop + 10)
+        : (height - outerH) / 2 + framePadTop + 14;
+      slotRadius = cellSize * 0.395;
+      discRadius = cellSize * 0.395;
+      previewY = boardTop - cellSize * 0.88;
+
+      targetPreviewX = boardLeft + (Math.max(0, Math.min(hoverCol, 6)) + 0.5) * cellSize;
+      if (!hasPointer) {
+        currentPreviewX = boardLeft + 3.5 * cellSize;
+      }
+
+      offscreenNeedsUpdate = true;
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // --- GAME LOGIC HELPERS ---
+    function getLowestEmptyRow(col, targetBoard = board) {
+      if (col < 0 || col >= COLS) return -1;
+      for (let r = ROWS - 1; r >= 0; r--) {
+        if (targetBoard[r][col] === PIECE_NONE) {
+          return r;
+        }
+      }
+      return -1;
+    }
+
+    function isBoardFull(targetBoard = board) {
+      for (let c = 0; c < COLS; c++) {
+        if (targetBoard[0][c] === PIECE_NONE) return false;
+      }
+      return true;
+    }
+
+    function checkWin(targetBoard = board) {
+      const winningSet = new Set();
+      let winningPieceFound = null;
+
+      // 1. Horizontal
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          const p = targetBoard[r][c];
+          if (p !== PIECE_NONE &&
+              p === targetBoard[r][c + 1] &&
+              p === targetBoard[r][c + 2] &&
+              p === targetBoard[r][c + 3]) {
+            winningPieceFound = p;
+            for (let k = 0; k < 4; k++) winningSet.add(`${r},${c + k}`);
+          }
+        }
+      }
+
+      // 2. Vertical
+      for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r <= ROWS - 4; r++) {
+          const p = targetBoard[r][c];
+          if (p !== PIECE_NONE &&
+              p === targetBoard[r + 1][c] &&
+              p === targetBoard[r + 2][c] &&
+              p === targetBoard[r + 3][c]) {
+            winningPieceFound = p;
+            for (let k = 0; k < 4; k++) winningSet.add(`${r + k},${c}`);
+          }
+        }
+      }
+
+      // 3. Diagonal Down-Right
+      for (let r = 0; r <= ROWS - 4; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          const p = targetBoard[r][c];
+          if (p !== PIECE_NONE &&
+              p === targetBoard[r + 1][c + 1] &&
+              p === targetBoard[r + 2][c + 2] &&
+              p === targetBoard[r + 3][c + 3]) {
+            winningPieceFound = p;
+            for (let k = 0; k < 4; k++) winningSet.add(`${r + k},${c + k}`);
+          }
+        }
+      }
+
+      // 4. Diagonal Up-Right
+      for (let r = 3; r < ROWS; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          const p = targetBoard[r][c];
+          if (p !== PIECE_NONE &&
+              p === targetBoard[r - 1][c + 1] &&
+              p === targetBoard[r - 2][c + 2] &&
+              p === targetBoard[r - 3][c + 3]) {
+            winningPieceFound = p;
+            for (let k = 0; k < 4; k++) winningSet.add(`${r - k},${c + k}`);
+          }
+        }
+      }
+
+      if (winningSet.size > 0) {
+        const cells = Array.from(winningSet).map(s => {
+          const [r, c] = s.split(',').map(Number);
+          return { r, c };
+        });
+        return { hasWon: true, winningCells: cells, piece: winningPieceFound };
+      }
+
+      return { hasWon: false, winningCells: null, piece: null };
+    }
+
+    // Determine which piece the active user places
+    function getActiveTurnPiece() {
+      return (GameBridge.state.turnUserId && GameBridge.state.players[1] && GameBridge.state.turnUserId === GameBridge.state.players[1])
+        ? PIECE_YELLOW
+        : PIECE_RED;
+    }
+
+    function resetBoard() {
+      board = Array(ROWS).fill(null).map(() => Array(COLS).fill(PIECE_NONE));
+      winningCells = null;
+      winnerPiece = null;
+      activeDrop = null;
+      animatedPreview = null;
+      isLocalDropAnimating = false;
+      confettiParticles = [];
+      offscreenNeedsUpdate = true;
+    }
+
+    // --- CONNECT 4 BOT AI (MINIMAX + ALPHA-BETA PRUNING) ---
+    const BOT_COL_ORDER = [3, 2, 4, 1, 5, 0, 6];
+    const BOT_TIME_ABORT = Symbol('BOT_TIME_ABORT');
+    const BOT_DIFFICULTY_LABELS = {
+      rookie: 'Rookie Bot',
+      amateur: 'Amateur Bot',
+      pro: 'Pro Bot',
+      master: 'Master Bot',
+    };
+
+    function getBotColumnHeights(simBoard) {
+      const heights = new Array(COLS);
+      for (let c = 0; c < COLS; c++) {
+        let lowest = -1;
+        for (let r = ROWS - 1; r >= 0; r--) {
+          if (simBoard[r][c] === PIECE_NONE) {
+            lowest = r;
+            break;
+          }
+        }
+        heights[c] = lowest;
+      }
+      return heights;
+    }
+
+    function checkWinAt(simBoard, row, col, piece) {
+      const dirs = [
+        [0, 1],
+        [1, 0],
+        [1, 1],
+        [1, -1],
+      ];
+      for (let d = 0; d < 4; d++) {
+        const dr = dirs[d][0];
+        const dc = dirs[d][1];
+        let count = 1;
+
+        for (let step = 1; step < 4; step++) {
+          const r = row + dr * step;
+          const c = col + dc * step;
+          if (r < 0 || r >= ROWS || c < 0 || c >= COLS || simBoard[r][c] !== piece) break;
+          count++;
+        }
+        for (let step = 1; step < 4; step++) {
+          const r = row - dr * step;
+          const c = col - dc * step;
+          if (r < 0 || r >= ROWS || c < 0 || c >= COLS || simBoard[r][c] !== piece) break;
+          count++;
+        }
+
+        if (count >= 4) return true;
+      }
+      return false;
+    }
+
+    function scoreWindow(a, b, c, d, botPiece, humanPiece) {
+      let botCount = 0;
+      let humanCount = 0;
+      let emptyCount = 0;
+
+      if (a === botPiece) botCount++;
+      else if (a === humanPiece) humanCount++;
+      else emptyCount++;
+
+      if (b === botPiece) botCount++;
+      else if (b === humanPiece) humanCount++;
+      else emptyCount++;
+
+      if (c === botPiece) botCount++;
+      else if (c === humanPiece) humanCount++;
+      else emptyCount++;
+
+      if (d === botPiece) botCount++;
+      else if (d === humanPiece) humanCount++;
+      else emptyCount++;
+
+      if (botCount === 4) return 100000;
+      if (humanCount === 4) return -100000;
+      if (botCount === 3 && emptyCount === 1) return 50;
+      if (botCount === 2 && emptyCount === 2) return 10;
+      if (humanCount === 3 && emptyCount === 1) return -65;
+      if (humanCount === 2 && emptyCount === 2) return -12;
+      return 0;
+    }
+
+    function evaluateBoardForBot(simBoard, botPiece, humanPiece) {
+      let score = 0;
+
+      // Center column control (+4)
+      for (let r = 0; r < ROWS; r++) {
+        if (simBoard[r][3] === botPiece) score += 4;
+        else if (simBoard[r][3] === humanPiece) score -= 4;
+      }
+
+      // Horizontal 4-cell windows
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          score += scoreWindow(
+            simBoard[r][c],
+            simBoard[r][c + 1],
+            simBoard[r][c + 2],
+            simBoard[r][c + 3],
+            botPiece,
+            humanPiece
+          );
+        }
+      }
+
+      // Vertical 4-cell windows
+      for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r <= ROWS - 4; r++) {
+          score += scoreWindow(
+            simBoard[r][c],
+            simBoard[r + 1][c],
+            simBoard[r + 2][c],
+            simBoard[r + 3][c],
+            botPiece,
+            humanPiece
+          );
+        }
+      }
+
+      // Diagonal Down-Right 4-cell windows
+      for (let r = 0; r <= ROWS - 4; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          score += scoreWindow(
+            simBoard[r][c],
+            simBoard[r + 1][c + 1],
+            simBoard[r + 2][c + 2],
+            simBoard[r + 3][c + 3],
+            botPiece,
+            humanPiece
+          );
+        }
+      }
+
+      // Diagonal Up-Right 4-cell windows
+      for (let r = 3; r < ROWS; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          score += scoreWindow(
+            simBoard[r][c],
+            simBoard[r - 1][c + 1],
+            simBoard[r - 2][c + 2],
+            simBoard[r - 3][c + 3],
+            botPiece,
+            humanPiece
+          );
+        }
+      }
+
+      return score;
+    }
+
+    function minimaxAlphaBeta(simBoard, heights, depth, alpha, beta, maximizingPlayer, botPiece, humanPiece, searchCtx) {
+      if (searchCtx) {
+        searchCtx.nodes++;
+        if (searchCtx.deadline && (searchCtx.nodes & 511) === 0 && performance.now() > searchCtx.deadline) {
+          throw BOT_TIME_ABORT;
+        }
+      }
+
+      // Check if board is full
+      let hasValidMove = false;
+      for (let i = 0; i < COLS; i++) {
+        if (heights[BOT_COL_ORDER[i]] >= 0) {
+          hasValidMove = true;
+          break;
+        }
+      }
+      if (!hasValidMove) return 0;
+      if (depth === 0) {
+        return evaluateBoardForBot(simBoard, botPiece, humanPiece);
+      }
+
+      if (maximizingPlayer) {
+        let maxEval = -Infinity;
+        for (let i = 0; i < COLS; i++) {
+          const c = BOT_COL_ORDER[i];
+          const r = heights[c];
+          if (r < 0) continue;
+
+          simBoard[r][c] = botPiece;
+          heights[c] = r - 1;
+
+          let evalScore;
+          if (checkWinAt(simBoard, r, c, botPiece)) {
+            evalScore = 100000 + depth * 100;
+          } else {
+            evalScore = minimaxAlphaBeta(simBoard, heights, depth - 1, alpha, beta, false, botPiece, humanPiece, searchCtx);
+          }
+
+          simBoard[r][c] = PIECE_NONE;
+          heights[c] = r;
+
+          if (evalScore > maxEval) maxEval = evalScore;
+          if (evalScore > alpha) alpha = evalScore;
+          if (alpha >= beta) break;
+        }
+        return maxEval;
+      } else {
+        let minEval = Infinity;
+        for (let i = 0; i < COLS; i++) {
+          const c = BOT_COL_ORDER[i];
+          const r = heights[c];
+          if (r < 0) continue;
+
+          simBoard[r][c] = humanPiece;
+          heights[c] = r - 1;
+
+          let evalScore;
+          if (checkWinAt(simBoard, r, c, humanPiece)) {
+            evalScore = -(100000 + depth * 100);
+          } else {
+            evalScore = minimaxAlphaBeta(simBoard, heights, depth - 1, alpha, beta, true, botPiece, humanPiece, searchCtx);
+          }
+
+          simBoard[r][c] = PIECE_NONE;
+          heights[c] = r;
+
+          if (evalScore < minEval) minEval = evalScore;
+          if (evalScore < beta) beta = evalScore;
+          if (alpha >= beta) break;
+        }
+        return minEval;
+      }
+    }
+
+    function searchBestColumnDepth(simBoard, heights, validCols, depth, botPiece, humanPiece, deadline = 0) {
+      let bestCol = validCols[0];
+      let bestScore = -Infinity;
+      let alpha = -Infinity;
+      const beta = Infinity;
+      const searchCtx = { nodes: 0, deadline };
+
+      for (let i = 0; i < validCols.length; i++) {
+        const c = validCols[i];
+        const r = heights[c];
+        simBoard[r][c] = botPiece;
+        heights[c] = r - 1;
+
+        let score;
+        if (checkWinAt(simBoard, r, c, botPiece)) {
+          score = 100000 + depth * 100;
+        } else {
+          score = minimaxAlphaBeta(simBoard, heights, depth - 1, alpha, beta, false, botPiece, humanPiece, searchCtx);
+        }
+
+        simBoard[r][c] = PIECE_NONE;
+        heights[c] = r;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestCol = c;
+        }
+        if (score > alpha) alpha = score;
+      }
+
+      return { col: bestCol, score: bestScore };
+    }
+
+    function botChooseColumn(sourceBoard, botPiece = PIECE_YELLOW, humanPiece = PIECE_RED, difficulty = 'rookie') {
+      const bot = Number(botPiece) || PIECE_YELLOW;
+      const human = Number(humanPiece) || PIECE_RED;
+      const simBoard = sourceBoard.map((row) => row.map((cell) => Number(cell) || PIECE_NONE));
+      const heights = getBotColumnHeights(simBoard);
+      const validCols = BOT_COL_ORDER.filter((c) => heights[c] >= 0);
+
+      if (validCols.length === 0) return -1;
+      if (validCols.length === 1) return validCols[0];
+
+      const findImmediateWinCol = (piece) => {
+        for (let i = 0; i < validCols.length; i++) {
+          const c = validCols[i];
+          const r = heights[c];
+          simBoard[r][c] = piece;
+          const wins = checkWinAt(simBoard, r, c, piece);
+          simBoard[r][c] = PIECE_NONE;
+          if (wins) return c;
+        }
+        return -1;
+      };
+
+      const winCol = findImmediateWinCol(bot);
+      const blockCol = findImmediateWinCol(human);
+
+      if (difficulty === 'rookie') {
+        if (winCol >= 0 && Math.random() < 0.8) return winCol;
+        if (blockCol >= 0 && Math.random() < 0.6) return blockCol;
+
+        const centerWeights = [1, 2, 3, 4.5, 3, 2, 1];
+        let totalWeight = 0;
+        for (let i = 0; i < validCols.length; i++) {
+          totalWeight += centerWeights[validCols[i]];
+        }
+        let pick = Math.random() * totalWeight;
+        for (let i = 0; i < validCols.length; i++) {
+          const c = validCols[i];
+          pick -= centerWeights[c];
+          if (pick <= 0) return c;
+        }
+        return validCols[0];
+      }
+
+      if (difficulty === 'amateur') {
+        const scoredMoves = [];
+        for (let i = 0; i < validCols.length; i++) {
+          const c = validCols[i];
+          const r = heights[c];
+          simBoard[r][c] = bot;
+          heights[c] = r - 1;
+
+          let score;
+          if (checkWinAt(simBoard, r, c, bot)) {
+            score = 100000 + 300;
+          } else {
+            score = minimaxAlphaBeta(simBoard, heights, 2, -Infinity, Infinity, false, bot, human, null);
+          }
+
+          simBoard[r][c] = PIECE_NONE;
+          heights[c] = r;
+          scoredMoves.push({ col: c, score });
+        }
+
+        scoredMoves.sort((a, b) => b.score - a.score);
+        if (scoredMoves.length > 1 && scoredMoves[0].score < 90000 && Math.random() < 0.15) {
+          return scoredMoves[1].col;
+        }
+        return scoredMoves[0].col;
+      }
+
+      // Tactical immediate win / block checks for Pro and Master
+      if (winCol >= 0) return winCol;
+      if (blockCol >= 0) return blockCol;
+
+      if (difficulty === 'pro') {
+        return searchBestColumnDepth(simBoard, heights, validCols, 5, bot, human, 0).col;
+      }
+
+      // 'master': depth 5 fast baseline + depth 7 with 220ms time budget guard
+      const depth5Result = searchBestColumnDepth(simBoard, heights, validCols, 5, bot, human, 0);
+      try {
+        const depth7Result = searchBestColumnDepth(
+          simBoard,
+          heights,
+          validCols,
+          7,
+          bot,
+          human,
+          performance.now() + 220
+        );
+        return depth7Result.col;
+      } catch (err) {
+        if (err === BOT_TIME_ABORT) {
+          return depth5Result.col;
+        }
+        throw err;
+      }
+    }
+
+    // --- CONFETTI PARTICLE SYSTEM ---
+    function spawnConfetti(count = 90) {
+      const colors = ['#ef4444', '#facc15', '#38bdf8', '#10b981', '#ec4899', '#8b5cf6', '#ffffff'];
+      confettiParticles = [];
+      const originX = width / 2;
+      const originY = boardTop + boardH * 0.45;
+
+      for (let i = 0; i < count; i++) {
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.4;
+        const speed = 7 + Math.random() * 14;
+        confettiParticles.push({
+          x: originX + (Math.random() - 0.5) * boardW * 0.6,
+          y: originY + (Math.random() - 0.5) * 40,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 3,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          w: 6 + Math.random() * 6,
+          h: 10 + Math.random() * 8,
+          rotation: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 0.22,
+          life: 1.0,
+          decay: 0.005 + Math.random() * 0.007,
+          isCircle: Math.random() > 0.65,
+        });
+      }
+    }
+
+    function updateConfetti(dt) {
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+        p.x += p.vx * 60 * dt;
+        p.y += p.vy * 60 * dt;
+        p.vy += 18 * dt; // gravity
+        p.vx *= 0.985;
+        p.rotation += p.rotSpeed;
+        p.life -= p.decay * 60 * dt;
+
+        if (p.life <= 0 || p.y > height + 50) {
+          confettiParticles.splice(i, 1);
+        }
+      }
+    }
+
+    // --- HUD DISPLAY UPDATER ---
+    function updateTurnDisplay() {
+      const state = GameBridge.state;
+      const isBotMatch = Boolean(state.isBotMatch);
+      const isSolo = !isBotMatch && Boolean(state.isSolo);
+      const isMyTurn = isSolo || state.myUserId === state.turnUserId;
+      const activePiece = (state.turnUserId && state.players[1] && state.turnUserId === state.players[1])
+        ? PIECE_YELLOW
+        : PIECE_RED;
+
+      // Names
+      const p1Profile = state.playerProfiles?.[0];
+      const p2Profile = state.playerProfiles?.[1];
+      const botFallbackName = BOT_DIFFICULTY_LABELS[state.botDifficulty] || 'Bot';
+      nameP1.textContent = p1Profile?.displayName || (isBotMatch ? 'You' : (isSolo ? 'Player 1' : (state.myUserId === state.players[0] ? 'You' : 'Opponent')));
+      nameP2.textContent = p2Profile?.displayName || (isBotMatch ? botFallbackName : (isSolo ? 'Player 2' : (state.myUserId === state.players[1] ? 'You' : 'Opponent')));
+
+      // Highlight active card
+      if (activePiece === PIECE_RED) {
+        cardP1.classList.add('active-turn', 'red-active');
+        cardP2.classList.remove('active-turn', 'yellow-active');
+      } else {
+        cardP2.classList.add('active-turn', 'yellow-active');
+        cardP1.classList.remove('active-turn', 'red-active');
+      }
+
+      // Status text
+      if (state.status === 'completed') {
+        btnRestart.classList.add('visible');
+        if (state.winnerId === 'draw') {
+          statusSubtext.textContent = "Match Drawn! 🤝";
+          statusSubtext.style.color = "#94a3b8";
+        } else if (isSolo) {
+          const isP1Win = state.winnerId === (state.players?.[0] || state.myUserId);
+          statusSubtext.textContent = isP1Win ? "Player 1 (Red) Wins! 🏆" : "Player 2 (Yellow) Wins! 🏆";
+          statusSubtext.style.color = isP1Win ? "#f87171" : "#fde047";
+        } else if (state.winnerId === state.myUserId) {
+          statusSubtext.textContent = "Victory! You Connected 4! 🏆";
+          statusSubtext.style.color = "#38bdf8";
+        } else {
+          statusSubtext.textContent = isBotMatch ? `${nameP2.textContent} Won 🏁` : "Opponent Won 🏁";
+          statusSubtext.style.color = "#f87171";
+        }
+      } else {
+        btnRestart.classList.remove('visible');
+        if (isReplaying) {
+          statusSubtext.textContent = "Replaying Move... 🎬";
+          statusSubtext.style.color = "#a78bfa";
+        } else if (isBotThinking || (isBotMatch && state.turnUserId === 'solo_player_2')) {
+          statusSubtext.textContent = "Waiting for Bot...";
+          statusSubtext.style.color = "#facc15";
+        } else if (isMyTurn && !GameBridge.isLocked) {
+          statusSubtext.textContent = isSolo
+            ? `${activePiece === PIECE_RED ? 'Player 1 (Red)' : 'Player 2 (Yellow)'}'s Turn — Tap Column`
+            : "Your Turn — Tap Column";
+          statusSubtext.style.color = "#38bdf8";
+        } else {
+          statusSubtext.textContent = isBotMatch ? "Waiting for Bot..." : "Waiting for Opponent...";
+          statusSubtext.style.color = "#94a3b8";
+        }
+      }
+    }
+
+    // --- HIGH RESOLUTION OFFSCREEN BOARD MASK GENERATOR ---
+    function updateOffscreenBoard() {
+      const padW = outerW;
+      const padH = outerH;
+
+      offscreenBoard.width = Math.ceil(padW * dpr);
+      offscreenBoard.height = Math.ceil(padH * dpr);
+      offscreenCtx.setTransform(1, 0, 0, 1, 0, 0);
+      offscreenCtx.scale(dpr, dpr);
+
+      offscreenCtx.clearRect(0, 0, padW, padH);
+
+      // Molded Royal-Blue front face
+      const rx = 18;
+      const frameGrad = offscreenCtx.createLinearGradient(0, 0, 0, padH);
+      frameGrad.addColorStop(0.0, '#2563eb');
+      frameGrad.addColorStop(0.4, '#1d4ed8');
+      frameGrad.addColorStop(0.85, '#1e40af');
+      frameGrad.addColorStop(1.0, '#172554');
+
+      offscreenCtx.fillStyle = frameGrad;
+      offscreenCtx.beginPath();
+      offscreenCtx.roundRect(0, 0, padW, padH - 10, rx);
+      offscreenCtx.fill();
+
+      // Punch out 42 circular holes
+      offscreenCtx.globalCompositeOperation = 'destination-out';
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const hx = framePadX + (c + 0.5) * cellSize;
+          const hy = framePadTop + (r + 0.5) * cellSize;
+          offscreenCtx.beginPath();
+          offscreenCtx.arc(hx, hy, slotRadius, 0, Math.PI * 2);
+          offscreenCtx.fill();
+        }
+      }
+      offscreenCtx.globalCompositeOperation = 'source-over';
+
+      offscreenNeedsUpdate = false;
+    }
+
+    // --- DRAWING ROUTINES ---
+
+    // 1. Studio backdrop & polished reflective table
+    function drawStudioEnvironment(ctx) {
+      // Backdrop Gradient
+      const bgGrad = ctx.createRadialGradient(
+        width / 2, height * 0.15, 20,
+        width / 2, height * 0.5, Math.max(width, height) * 0.85
+      );
+      bgGrad.addColorStop(0.0, '#1a243b');
+      bgGrad.addColorStop(0.45, '#0e1526');
+      bgGrad.addColorStop(1.0, '#060911');
+
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle Top Studio Spotlight
+      ctx.save();
+      const spotGrad = ctx.createRadialGradient(
+        width / 2, 0, 40,
+        width / 2, boardTop + boardH * 0.5, boardH * 1.4
+      );
+      spotGrad.addColorStop(0.0, 'rgba(96, 165, 250, 0.14)');
+      spotGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.04)');
+      spotGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = spotGrad;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+
+      // Polished Reflective Table Surface Horizon
+      const tableY = boardTop + boardH + framePadBottom - 10;
+      const tableGrad = ctx.createLinearGradient(0, tableY, 0, height);
+      tableGrad.addColorStop(0.0, '#0f172a');
+      tableGrad.addColorStop(0.15, '#090d16');
+      tableGrad.addColorStop(1.0, '#04060a');
+
+      ctx.fillStyle = tableGrad;
+      ctx.fillRect(0, tableY, width, height - tableY);
+
+      // Table Horizon Specular Rim
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, tableY);
+      ctx.lineTo(width, tableY);
+      ctx.stroke();
+
+      // Soft Contact Ambient Occlusion Shadow Under Board Feet
+      const legOffset = framePadX * 0.65;
+      const leftFootX = boardLeft - framePadX + legOffset;
+      const rightFootX = boardLeft + boardW + framePadX - legOffset;
+      const footShadowW = cellSize * 1.8;
+      const footShadowH = cellSize * 0.28;
+
+      ctx.save();
+      const shadowGrad = ctx.createRadialGradient(
+        leftFootX, tableY + 6, 2,
+        leftFootX, tableY + 6, footShadowW * 0.65
+      );
+      shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.7)');
+      shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = shadowGrad;
+      ctx.beginPath();
+      ctx.ellipse(leftFootX, tableY + 6, footShadowW * 0.65, footShadowH, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const shadowGrad2 = ctx.createRadialGradient(
+        rightFootX, tableY + 6, 2,
+        rightFootX, tableY + 6, footShadowW * 0.65
+      );
+      shadowGrad2.addColorStop(0, 'rgba(0, 0, 0, 0.7)');
+      shadowGrad2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = shadowGrad2;
+      ctx.beginPath();
+      ctx.ellipse(rightFootX, tableY + 6, footShadowW * 0.65, footShadowH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Back shadow plate behind the circular slots
+    function drawBoardBackplate(ctx) {
+      const rx = 14;
+      const bx = boardLeft - 6;
+      const by = boardTop - 6;
+      const bw = boardW + 12;
+      const bh = boardH + 12;
+
+      ctx.save();
+      // Backplate face
+      const plateGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+      plateGrad.addColorStop(0, '#070d1a');
+      plateGrad.addColorStop(0.5, '#050912');
+      plateGrad.addColorStop(1, '#03050a');
+
+      ctx.fillStyle = plateGrad;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, rx);
+      ctx.fill();
+
+      // Recessed circular shadow in each slot for true physical cavity depth
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cx = boardLeft + (c + 0.5) * cellSize;
+          const cy = boardTop + (r + 0.5) * cellSize;
+
+          const holeShadow = ctx.createRadialGradient(
+            cx - slotRadius * 0.2, cy - slotRadius * 0.2, slotRadius * 0.2,
+            cx, cy, slotRadius
+          );
+          holeShadow.addColorStop(0.0, '#04070e');
+          holeShadow.addColorStop(0.7, '#070d18');
+          holeShadow.addColorStop(1.0, '#0b1526');
+
+          ctx.fillStyle = holeShadow;
+          ctx.beginPath();
+          ctx.arc(cx, cy, slotRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 3. Tactile 3D Concentric Embossed Disc Renderer
+    function drawDisc(ctx, x, y, radius, piece, options = {}) {
+      if (piece !== PIECE_RED && piece !== PIECE_YELLOW) return;
+
+      const alpha = options.alpha !== undefined ? options.alpha : 1.0;
+      const scale = options.scale !== undefined ? options.scale : 1.0;
+      const isWinning = options.isWinning || false;
+      const r = radius * scale;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Disc Drop Shadow
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = 8 * scale;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 4 * scale;
+
+      // 1. Outer 3D Bevel Disc
+      const cx = x - r * 0.22;
+      const cy = y - r * 0.22;
+      const outerGrad = ctx.createRadialGradient(cx, cy, r * 0.1, x, y, r);
+
+      if (piece === PIECE_RED) {
+        outerGrad.addColorStop(0.0, '#ff7b7b');
+        outerGrad.addColorStop(0.35, '#ef4444');
+        outerGrad.addColorStop(0.75, '#b91c1c');
+        outerGrad.addColorStop(1.0, '#7f1d1d');
+      } else {
+        outerGrad.addColorStop(0.0, '#fff59d');
+        outerGrad.addColorStop(0.35, '#facc15');
+        outerGrad.addColorStop(0.75, '#ca8a04');
+        outerGrad.addColorStop(1.0, '#854d0e');
+      }
+
+      ctx.fillStyle = outerGrad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Reset shadow for crisp inner details
+      ctx.shadowColor = 'transparent';
+
+      // 2. Outer Bevel Rim Arcs (Specular highlight top-left, shadow bottom-right)
+      ctx.lineWidth = 1.8 * scale;
+      ctx.strokeStyle = piece === PIECE_RED ? 'rgba(255, 255, 255, 0.65)' : 'rgba(255, 255, 255, 0.75)';
+      ctx.beginPath();
+      ctx.arc(x, y, r - 1.2 * scale, -Math.PI * 0.75, Math.PI * 0.2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.beginPath();
+      ctx.arc(x, y, r - 1.2 * scale, Math.PI * 0.25, Math.PI * 1.25);
+      ctx.stroke();
+
+      // 3. Recessed Concentric Inner Dish Face
+      const dishR = r * 0.72;
+      const dishGrad = ctx.createRadialGradient(x, y, 0, x, y, dishR);
+
+      if (piece === PIECE_RED) {
+        dishGrad.addColorStop(0.0, '#dc2626');
+        dishGrad.addColorStop(0.85, '#991b1b');
+        dishGrad.addColorStop(1.0, '#7f1d1d');
+      } else {
+        dishGrad.addColorStop(0.0, '#eab308');
+        dishGrad.addColorStop(0.85, '#a16207');
+        dishGrad.addColorStop(1.0, '#713f12');
+      }
+
+      ctx.fillStyle = dishGrad;
+      ctx.beginPath();
+      ctx.arc(x, y, dishR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dish inner step shadow ring
+      ctx.lineWidth = 1.5 * scale;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.arc(x, y, dishR, -Math.PI * 0.8, Math.PI * 0.2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.arc(x, y, dishR, Math.PI * 0.2, Math.PI * 1.2);
+      ctx.stroke();
+
+      // 4. Subtle Tactile Star / Crown Motif Emboss (Center Crest)
+      const starR = r * 0.34;
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Stamped concentric rib
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 1.2 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, starR * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 5-Point Embossed Star
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const outerA = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+        const innerA = outerA + Math.PI / 5;
+        const ox = Math.cos(outerA) * starR;
+        const oy = Math.sin(outerA) * starR;
+        const ix = Math.cos(innerA) * (starR * 0.45);
+        const iy = Math.sin(innerA) * (starR * 0.45);
+        if (i === 0) ctx.moveTo(ox, oy);
+        else ctx.lineTo(ox, oy);
+        ctx.lineTo(ix, iy);
+      }
+      ctx.closePath();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 1.2 * scale;
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.lineWidth = 1.2 * scale;
+      ctx.translate(0, 1.2 * scale);
+      ctx.stroke();
+      ctx.restore();
+
+      // 5. Crisp Glossy Specular Arc Highlight (Injection-molded acrylic shine)
+      ctx.save();
+      ctx.translate(x - r * 0.3, y - r * 0.3);
+      ctx.rotate(-Math.PI * 0.22);
+      const sheenGrad = ctx.createLinearGradient(0, -r * 0.2, 0, r * 0.2);
+      sheenGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.75)');
+      sheenGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.25)');
+      sheenGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+
+      ctx.fillStyle = sheenGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 0.48, r * 0.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 6. Winning Token Golden Halo Pulsing
+      if (isWinning) {
+        ctx.strokeStyle = piece === PIECE_RED ? '#fca5a5' : '#fef08a';
+        ctx.lineWidth = 2.5 * scale;
+        ctx.shadowColor = piece === PIECE_RED ? '#ef4444' : '#facc15';
+        ctx.shadowBlur = 18 * scale;
+        ctx.beginPath();
+        ctx.arc(x, y, r + 2 * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // 4. Molded Royal-Blue Front Board & Bevel Masks
+    function drawFrontBoard(ctx) {
+      if (offscreenNeedsUpdate) {
+        updateOffscreenBoard();
+      }
+
+      const bx = boardLeft - framePadX;
+      const by = boardTop - framePadTop;
+
+      // A. Molded Side Pillars & Stabilizer Feet (Rendered first)
+      const legW = cellSize * 0.44;
+      const leftLegX = Math.max(6, bx - legW + 8);
+      const rightLegX = Math.min(width - legW - 6, bx + outerW - 8);
+      const legH = outerH + 8;
+
+      ctx.save();
+      // Left Pillar Metallic Cylinder
+      const leftLegGrad = ctx.createLinearGradient(leftLegX, by, leftLegX + legW, by);
+      leftLegGrad.addColorStop(0.0, '#172554');
+      leftLegGrad.addColorStop(0.3, '#3b82f6');
+      leftLegGrad.addColorStop(0.6, '#1d4ed8');
+      leftLegGrad.addColorStop(1.0, '#0f172a');
+
+      ctx.fillStyle = leftLegGrad;
+      ctx.beginPath();
+      ctx.roundRect(leftLegX, by - 4, legW, legH, [10, 10, 6, 6]);
+      ctx.fill();
+
+      // Left Base Foot
+      const footW = cellSize * 1.5;
+      const footH = cellSize * 0.32;
+      const leftFootX = Math.max(6, leftLegX - footW * 0.35);
+      const footY = by + outerH - 6;
+
+      ctx.fillStyle = leftLegGrad;
+      ctx.beginPath();
+      ctx.roundRect(leftFootX, footY, footW, footH, 8);
+      ctx.fill();
+
+      // Right Pillar Metallic Cylinder
+      const rightLegGrad = ctx.createLinearGradient(rightLegX, by, rightLegX + legW, by);
+      rightLegGrad.addColorStop(0.0, '#172554');
+      rightLegGrad.addColorStop(0.3, '#3b82f6');
+      rightLegGrad.addColorStop(0.6, '#1d4ed8');
+      rightLegGrad.addColorStop(1.0, '#0f172a');
+
+      ctx.fillStyle = rightLegGrad;
+      ctx.beginPath();
+      ctx.roundRect(rightLegX, by - 4, legW, legH, [10, 10, 6, 6]);
+      ctx.fill();
+
+      // Right Base Foot
+      const rightFootX = Math.min(width - footW - 6, rightLegX - footW * 0.25);
+      ctx.fillStyle = rightLegGrad;
+      ctx.beginPath();
+      ctx.roundRect(rightFootX, footY, footW, footH, 8);
+      ctx.fill();
+      ctx.restore();
+
+      // B. Draw Offscreen Punched Royal-Blue Front Plate
+      ctx.drawImage(offscreenBoard, bx, by, outerW, outerH);
+
+      // C. Bevels & Specular Rims on Board Frame
+      ctx.save();
+      // Outer Specular Highlight Line on Frame Top
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(bx + 1, by + 1, outerW - 2, outerH - 12, 18);
+      ctx.stroke();
+
+      // Outer Shadow Bevel on Frame Bottom
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(bx + 2, by + 3, outerW - 4, outerH - 13, 18);
+      ctx.stroke();
+
+      // D. Inner 3D Circular Bevel Shadows & Specular Rim Highlights on all 42 Holes
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cx = boardLeft + (c + 0.5) * cellSize;
+          const cy = boardTop + (r + 0.5) * cellSize;
+
+          // Outer molded ridge around hole
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy, slotRadius + 3.2, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Inner Top-Left Specular Rim Arc (Bright Light Accent)
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, slotRadius + 0.6, -Math.PI * 0.8, Math.PI * 0.2);
+          ctx.stroke();
+
+          // Inner Bottom-Right Bevel Shadow Arc (Plastic Depth Shadow)
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(cx, cy, slotRadius + 0.6, Math.PI * 0.2, Math.PI * 1.2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 5. Hover Preview, Target Landing Ring & Column Guide Beam
+    function drawHoverPreview(ctx, time) {
+      if (animatedPreview && animatedPreview.piece) {
+        const bob = Math.sin(time * 0.005) * 3.5;
+        drawDisc(ctx, currentPreviewX, previewY + bob, discRadius, animatedPreview.piece, { alpha: 0.94 });
+        return;
+      }
+
+      if (isReplaying || isBotThinking || GameBridge.isLocked || GameBridge.state.status === 'completed') return;
+      if (!hasPointer || hoverCol < 0 || hoverCol >= COLS) return;
+
+      const activePiece = getActiveTurnPiece();
+      const lowestRow = getLowestEmptyRow(hoverCol);
+      const isColFull = lowestRow < 0;
+
+      // Vertical Highlight Beam down the selected column
+      const colX = boardLeft + hoverCol * cellSize;
+      const beamGrad = ctx.createLinearGradient(colX, boardTop, colX, boardTop + boardH);
+      beamGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.22)');
+      beamGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.08)');
+      beamGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
+
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(colX + 2, boardTop - 8, cellSize - 4, boardH + 8);
+
+      // Target Landing Ghost Ring
+      if (!isColFull) {
+        const targetX = boardLeft + (hoverCol + 0.5) * cellSize;
+        const targetY = boardTop + (lowestRow + 0.5) * cellSize;
+        const pulse = Math.sin(time * 0.007) * 0.06;
+
+        ctx.save();
+        ctx.strokeStyle = activePiece === PIECE_RED ? 'rgba(239, 68, 68, 0.65)' : 'rgba(250, 204, 21, 0.65)';
+        ctx.lineWidth = 2.8;
+        ctx.shadowColor = activePiece === PIECE_RED ? '#ef4444' : '#facc15';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(targetX, targetY, slotRadius * (0.92 + pulse), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Floating Translucent Preview Token Above Column
+      const bob = Math.sin(time * 0.005) * 3.5;
+      const curY = previewY + bob;
+
+      if (isColFull) {
+        // Dimmed token with full indicator
+        drawDisc(ctx, currentPreviewX, curY, discRadius, activePiece, { alpha: 0.35 });
+        ctx.save();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(currentPreviewX, curY, discRadius * 0.5, 0, Math.PI * 2);
+        ctx.moveTo(currentPreviewX - discRadius * 0.35, curY - discRadius * 0.35);
+        ctx.lineTo(currentPreviewX + discRadius * 0.35, curY + discRadius * 0.35);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        drawDisc(ctx, currentPreviewX, curY, discRadius, activePiece, { alpha: 0.88 });
+      }
+    }
+
+    // 6. Win Detection Neon Laser Pulse Line & Sparkles
+    function drawWinCelebration(ctx, time) {
+      if (!winningCells || winningCells.length < 4) return;
+
+      ctx.save();
+      // Calculate start and end coordinates of winning segment
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      let firstCell = winningCells[0];
+      let lastCell = winningCells[winningCells.length - 1];
+
+      // Sort by column or row
+      const sorted = [...winningCells].sort((a, b) => (a.c !== b.c ? a.c - b.c : a.r - b.r));
+      firstCell = sorted[0];
+      lastCell = sorted[sorted.length - 1];
+
+      const x1 = boardLeft + (firstCell.c + 0.5) * cellSize;
+      const y1 = boardTop + (firstCell.r + 0.5) * cellSize;
+      const x2 = boardLeft + (lastCell.c + 0.5) * cellSize;
+      const y2 = boardTop + (lastCell.r + 0.5) * cellSize;
+
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      const ext = cellSize * 0.42;
+      const startX = x1 - Math.cos(angle) * ext;
+      const startY = y1 - Math.sin(angle) * ext;
+      const endX = x2 + Math.cos(angle) * ext;
+      const endY = y2 + Math.sin(angle) * ext;
+
+      const pulse = Math.sin(time * 0.008);
+      const laserColor = winnerPiece === PIECE_RED ? '#ef4444' : '#facc15';
+
+      // Outer Bloom Glow
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 18 + pulse * 4;
+      ctx.strokeStyle = winnerPiece === PIECE_RED ? 'rgba(239, 68, 68, 0.4)' : 'rgba(250, 204, 21, 0.4)';
+      ctx.shadowColor = laserColor;
+      ctx.shadowBlur = 28;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      // Mid Neon Core
+      ctx.lineWidth = 8 + pulse * 2;
+      ctx.strokeStyle = laserColor;
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      // Intense White Laser Center Beam
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      // Traveling Energy Beads Along the Line
+      const len = Math.hypot(endX - startX, endY - startY);
+      const travel = ((time * 0.0018) % 1);
+      const beadX = startX + Math.cos(angle) * (len * travel);
+      const beadY = startY + Math.sin(angle) * (len * travel);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(beadX, beadY, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating Star Sparkles on Each Winning Disc Center
+      for (let i = 0; i < winningCells.length; i++) {
+        const cell = winningCells[i];
+        const wx = boardLeft + (cell.c + 0.5) * cellSize;
+        const wy = boardTop + (cell.r + 0.5) * cellSize;
+        const starRot = time * 0.0035 + i * 1.2;
+        const starScale = 1.0 + Math.sin(time * 0.006 + i) * 0.25;
+
+        drawSparkle(ctx, wx, wy, 14 * starScale, starRot, '#ffffff', laserColor);
+      }
+
+      ctx.restore();
+    }
+
+    function drawSparkle(ctx, cx, cy, size, rot, color1, color2) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      ctx.shadowColor = color2;
+      ctx.shadowBlur = 12;
+
+      // 4-pointed diamond star
+      ctx.fillStyle = color1;
+      ctx.beginPath();
+      ctx.moveTo(0, -size);
+      ctx.quadraticCurveTo(0, 0, size, 0);
+      ctx.quadraticCurveTo(0, 0, 0, size);
+      ctx.quadraticCurveTo(0, 0, -size, 0);
+      ctx.quadraticCurveTo(0, 0, 0, -size);
+      ctx.fill();
+
+      // Inner 4-pointed angled sub-star
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = color2;
+      ctx.beginPath();
+      ctx.moveTo(0, -size * 0.55);
+      ctx.quadraticCurveTo(0, 0, size * 0.55, 0);
+      ctx.quadraticCurveTo(0, 0, 0, size * 0.55);
+      ctx.quadraticCurveTo(0, 0, -size * 0.55, 0);
+      ctx.quadraticCurveTo(0, 0, 0, -size * 0.55);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // 7. Confetti Particle Renderer
+    function drawConfetti(ctx) {
+      for (const p of confettiParticles) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+        ctx.scale(Math.cos(p.rotation), 1);
+        ctx.globalAlpha = Math.max(0, Math.min(p.life, 1));
+        ctx.fillStyle = p.color;
+
+        if (p.isCircle) {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.w * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        }
+        ctx.restore();
+      }
+    }
+
+    // --- MAIN RENDER LOOP ---
+    function render(timestamp) {
+      const dt = Math.min((timestamp - lastTime) / 1000, 0.033);
+      lastTime = timestamp;
+      globalTime = timestamp;
+
+      // Smooth frame-rate independent Lerp for preview token X position
+      currentPreviewX += (targetPreviewX - currentPreviewX) * (1 - Math.exp(-18 * dt));
+
+      // Update Active Gravity Drop Physics
+      if (activeDrop) {
+        const g = 3200 * (cellSize / 70);
+        activeDrop.vy += g * dt;
+        activeDrop.y += activeDrop.vy * dt;
+
+        if (activeDrop.y >= activeDrop.targetY) {
+          activeDrop.y = activeDrop.targetY;
+
+          if (activeDrop.bounces === 0) {
+            // Primary Impact Clack
+            SoundFX.playDiscDrop(activeDrop.row);
+          } else {
+            // Secondary elastic bounce click
+            SoundFX.playBallCollision(0.24 / (activeDrop.bounces + 1));
+          }
+
+          if (activeDrop.bounces < activeDrop.maxBounces) {
+            const restitution = activeDrop.restitutions[activeDrop.bounces];
+            activeDrop.vy = -Math.abs(activeDrop.vy) * restitution;
+            activeDrop.bounces++;
+          } else {
+            // Settled into slot!
+            activeDrop.vy = 0;
+            activeDrop.y = activeDrop.targetY;
+            const completedDrop = activeDrop;
+            activeDrop = null;
+
+            // Commit to board grid
+            board[completedDrop.row][completedDrop.col] = completedDrop.piece;
+
+            if (typeof completedDrop.onComplete === 'function') {
+              completedDrop.onComplete();
+            }
+          }
+        }
+      }
+
+      // Update Confetti
+      if (confettiParticles.length > 0) {
+        updateConfetti(dt);
+      }
+
+      // CLEAR & DRAW LAYERS IN PRECISE DEPTH ORDER
+      ctx.clearRect(0, 0, width, height);
+
+      // LAYER 1: Studio Environment & Reflective Table
+      drawStudioEnvironment(ctx);
+
+      // LAYER 2: Board Back Shadow Plate (Recessed Slot Cavities)
+      drawBoardBackplate(ctx);
+
+      // LAYER 3: Discs Inside The Board Plane (Placed Discs + Falling Disc Behind Front Grid)
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const piece = board[r][c];
+          if (piece !== PIECE_NONE) {
+            const dx = boardLeft + (c + 0.5) * cellSize;
+            const dy = boardTop + (r + 0.5) * cellSize;
+            const isWinning = winningCells && winningCells.some(cell => cell.r === r && cell.c === c);
+            drawDisc(ctx, dx, dy, discRadius, piece, { isWinning });
+          }
+        }
+      }
+
+      // Active falling/bouncing token (drawn BEFORE front board so it visibly falls through slots!)
+      if (activeDrop) {
+        drawDisc(ctx, activeDrop.x, activeDrop.y, discRadius, activeDrop.piece);
+      }
+
+      // LAYER 4: 3D Molded Royal-Blue Front Grid Frame (With Cutout Occlusion & 3D Bevels)
+      drawFrontBoard(ctx);
+
+      // LAYER 5: Hover Preview, Beam & Ghost Landing Indicator
+      drawHoverPreview(ctx, globalTime);
+
+      // LAYER 6: Neon Win Laser Pulse Line & Rotating Sparkles
+      drawWinCelebration(ctx, globalTime);
+
+      // LAYER 7: Celebratory Physics Confetti
+      if (confettiParticles.length > 0) {
+        drawConfetti(ctx);
+      }
+
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+
+    // --- INTERACTION & POINTER EVENTS ---
+    function getColumnFromPointer(clientX) {
+      const relX = clientX - boardLeft;
+      const col = Math.floor(relX / cellSize);
+      return Math.max(0, Math.min(col, COLS - 1));
+    }
+
+    function onPointerMove(e) {
+      if (isReplaying || GameBridge.isLocked || isLocalDropAnimating || isBotThinking) return;
+      hasPointer = true;
+      hoverCol = getColumnFromPointer(e.clientX);
+      targetPreviewX = boardLeft + (hoverCol + 0.5) * cellSize;
+    }
+
+    function onPointerLeave() {
+      hasPointer = false;
+      hoverCol = -1;
+    }
+
+    async function executeColumnDrop(col, { fromBot = false } = {}) {
+      if (isReplaying || isLocalDropAnimating) return;
+      if (!fromBot && (GameBridge.isLocked || isBotThinking)) return;
+      if (fromBot && (
+        GameBridge.state.status !== 'active' ||
+        !GameBridge.state.isBotMatch ||
+        GameBridge.state.turnUserId !== 'solo_player_2'
+      )) {
+        isBotThinking = false;
+        return;
+      }
+      if (col < 0 || col >= COLS) {
+        if (fromBot) isBotThinking = false;
+        return;
+      }
+
+      const targetRow = getLowestEmptyRow(col);
+      if (targetRow < 0) {
+        if (!fromBot) {
+          // Column is full: subtle warning sound
+          SoundFX.playKeyTap();
+          GameBridge.showToast('Column is full!', '⚠️', 1400);
+        } else {
+          isBotThinking = false;
+        }
+        return;
+      }
+
+      // Lock controls immediately
+      GameBridge.isLocked = true;
+      isLocalDropAnimating = true;
+      const piece = fromBot ? PIECE_YELLOW : getActiveTurnPiece();
+
+      // Trigger 3-bounce gravity drop
+      try {
+        await new Promise((resolve) => {
+          activeDrop = {
+            col,
+            row: targetRow,
+            piece,
+            x: boardLeft + (col + 0.5) * cellSize,
+            y: previewY,
+            vy: 0,
+            targetY: boardTop + (targetRow + 0.5) * cellSize,
+            bounces: 0,
+            maxBounces: 3,
+            restitutions: [0.42, 0.24, 0.12],
+            onComplete: resolve,
+          };
+        });
+      } finally {
+        isLocalDropAnimating = false;
+      }
+
+      if (fromBot && (
+        GameBridge.state.status !== 'active' ||
+        !GameBridge.state.isBotMatch ||
+        GameBridge.state.turnUserId !== 'solo_player_2'
+      )) {
+        isBotThinking = false;
+        updateTurnDisplay();
+        return;
+      }
+
+      // Determine active turn user and next turn user
+      const currentTurnId = fromBot
+        ? 'solo_player_2'
+        : (GameBridge.state.turnUserId || GameBridge.state.players[0] || GameBridge.state.myUserId);
+      const nextTurnUserId = fromBot
+        ? (GameBridge.state.realUserId || GameBridge.state.players[0] || GameBridge.state.myUserId)
+        : (GameBridge.state.players.find(p => p !== currentTurnId) || GameBridge.state.players[1] || 'solo_player_2');
+
+      // Check win or draw
+      const winResult = checkWin(board);
+      const isDraw = !winResult.hasWon && isBoardFull(board);
+
+      let status = 'active';
+      let winnerId = null;
+
+      if (winResult.hasWon) {
+        status = 'completed';
+        winningCells = winResult.winningCells;
+        winnerPiece = winResult.piece;
+        winnerId = currentTurnId;
+
+        spawnConfetti(95);
+        if (!fromBot) {
+          SoundFX.playVictoryFanfare();
+        }
+      } else if (isDraw) {
+        status = 'completed';
+        winnerId = 'draw';
+        SoundFX.playChime();
+      }
+
+      if (fromBot) {
+        isBotThinking = false;
+      }
+
+      // Commit Turn to Host via GameBridge FIRST
+      GameBridge.commitTurn({
+        lastMove: { col, row: targetRow, piece },
+        currentState: {
+          board: board.map(row => [...row]),
+          winningCells: winResult.winningCells || null,
+          lastPiece: piece,
+        },
+        nextTurnUserId,
+        status,
+        winnerId,
+        canvas,
+      });
+
+      // Update turn display after commit
+      updateTurnDisplay();
+    }
+
+    // Pointer / Mouse / Touch Listeners
+    canvas.addEventListener('pointermove', onPointerMove, { passive: true });
+    canvas.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    canvas.addEventListener('pointerdown', (e) => {
+      onPointerMove(e);
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      if (isReplaying || GameBridge.isLocked || isLocalDropAnimating || isBotThinking) return;
+      const col = getColumnFromPointer(e.clientX);
+      executeColumnDrop(col, { fromBot: false });
+    });
+
+    // Touch prevention
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (e.touches[0]) onPointerMove(e.touches[0]);
+    }, { passive: false });
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (e.touches[0]) onPointerMove(e.touches[0]);
+    }, { passive: false });
+    canvas.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      if (isReplaying || GameBridge.isLocked || isLocalDropAnimating || isBotThinking) return;
+      if (e.changedTouches[0]) {
+        const col = getColumnFromPointer(e.changedTouches[0].clientX);
+        executeColumnDrop(col, { fromBot: false });
+      }
+    }, { passive: false });
+
+    // --- GAMEBRIDGE 4-STEP REPLAY INTEGRATION ---
+    GameBridge.init({
+      onInit: (state) => {
+        botTurnToken++;
+        isBotThinking = false;
+        isReplaying = false;
+        isLocalDropAnimating = false;
+        animatedPreview = null;
+        if (state.currentState?.board) {
+          board = state.currentState.board.map(r => [...r]);
+          winningCells = state.currentState.winningCells || null;
+          if (winningCells && winningCells.length >= 4) {
+            winnerPiece = checkWin(board).piece;
+          } else {
+            winnerPiece = null;
+          }
+        } else {
+          resetBoard();
+        }
+        updateTurnDisplay();
+      },
+
+      onRenderState: (stateToRender, fullState) => {
+        const targetState = stateToRender || fullState?.currentState;
+        if (targetState?.board) {
+          board = targetState.board.map(r => [...r]);
+          winningCells = targetState.winningCells || null;
+          if (winningCells && winningCells.length >= 4) {
+            const winRes = checkWin(board);
+            winnerPiece = winRes.piece;
+          } else {
+            winningCells = null;
+            winnerPiece = null;
+          }
+        }
+        updateTurnDisplay();
+      },
+
+      onAnimateMove: async (lastMove, previousState, currentState, fullState) => {
+        if (!lastMove || lastMove.col === undefined || lastMove.row === undefined) return;
+        isReplaying = true;
+        isLocalDropAnimating = false;
+        activeDrop = null;
+        animatedPreview = null;
+        confettiParticles = [];
+        winningCells = null;
+        winnerPiece = null;
+        updateTurnDisplay();
+
+        try {
+          // 1. Restore board to state before the move
+          if (previousState?.board) {
+            board = previousState.board.map(r => [...r]);
+          } else {
+            if (currentState?.board) {
+              board = currentState.board.map(r => [...r]);
+            }
+            if (
+              lastMove.row >= 0 && lastMove.row < ROWS &&
+              lastMove.col >= 0 && lastMove.col < COLS
+            ) {
+              board[lastMove.row][lastMove.col] = PIECE_NONE;
+            }
+          }
+
+          // 2. Animate floating preview token sliding across the top
+          hasPointer = false;
+          if (!currentPreviewX || Number.isNaN(currentPreviewX)) {
+            currentPreviewX = boardLeft + 3.5 * cellSize;
+          }
+          animatedPreview = { piece: lastMove.piece || PIECE_RED };
+          targetPreviewX = boardLeft + (lastMove.col + 0.5) * cellSize;
+          await new Promise(r => setTimeout(r, 260));
+          animatedPreview = null;
+
+          // 3. Drop disc with full 3-bounce gravity physics
+          await new Promise((resolve) => {
+            activeDrop = {
+              col: lastMove.col,
+              row: lastMove.row,
+              piece: lastMove.piece,
+              x: boardLeft + (lastMove.col + 0.5) * cellSize,
+              y: previewY,
+              vy: 0,
+              targetY: boardTop + (lastMove.row + 0.5) * cellSize,
+              bounces: 0,
+              maxBounces: 3,
+              restitutions: [0.42, 0.24, 0.12],
+              onComplete: resolve,
+            };
+          });
+
+          // 4. Snap cleanly to currentState
+          if (currentState?.board) {
+            board = currentState.board.map(r => [...r]);
+            winningCells = currentState.winningCells || null;
+          } else {
+            board[lastMove.row][lastMove.col] = lastMove.piece;
+          }
+
+          // 5. If this move won the game, trigger celebrations
+          const winRes = checkWin(board);
+          if (winRes.hasWon) {
+            winningCells = winRes.winningCells;
+            winnerPiece = winRes.piece;
+            spawnConfetti(90);
+            SoundFX.playVictoryFanfare();
+          }
+        } finally {
+          animatedPreview = null;
+          activeDrop = null;
+          isLocalDropAnimating = false;
+          isReplaying = false;
+          updateTurnDisplay();
+        }
+      },
+
+      onBotTurn: async (currentState, bridgeState) => {
+        if (isBotThinking) return;
+        if (
+          GameBridge.state.status !== 'active' ||
+          !GameBridge.state.isBotMatch ||
+          GameBridge.state.turnUserId !== 'solo_player_2'
+        ) {
+          return;
+        }
+
+        isBotThinking = true;
+        const token = ++botTurnToken;
+        updateTurnDisplay();
+
+        try {
+          const thinkDelay = 550 + Math.floor(Math.random() * 250);
+          await new Promise((r) => setTimeout(r, thinkDelay));
+
+          while (isReplaying && token === botTurnToken) {
+            await new Promise((r) => setTimeout(r, 100));
+          }
+
+          if (
+            token !== botTurnToken ||
+            GameBridge.state.status !== 'active' ||
+            !GameBridge.state.isBotMatch ||
+            GameBridge.state.turnUserId !== 'solo_player_2'
+          ) {
+            return;
+          }
+
+          const difficulty =
+            GameBridge.state.botDifficulty ||
+            bridgeState?.botDifficulty ||
+            currentState?.botDifficulty ||
+            'rookie';
+
+          const col = botChooseColumn(board, PIECE_YELLOW, PIECE_RED, difficulty);
+          if (col < 0) return;
+
+          hasPointer = false;
+          if (!currentPreviewX || Number.isNaN(currentPreviewX)) {
+            currentPreviewX = boardLeft + 3.5 * cellSize;
+          }
+          animatedPreview = { piece: PIECE_YELLOW };
+          targetPreviewX = boardLeft + (col + 0.5) * cellSize;
+          await new Promise((r) => setTimeout(r, 260));
+          animatedPreview = null;
+
+          if (
+            token !== botTurnToken ||
+            GameBridge.state.status !== 'active' ||
+            !GameBridge.state.isBotMatch ||
+            GameBridge.state.turnUserId !== 'solo_player_2'
+          ) {
+            return;
+          }
+
+          await executeColumnDrop(col, { fromBot: true });
+        } finally {
+          animatedPreview = null;
+          isBotThinking = false;
+          updateTurnDisplay();
+        }
+      },
+
+      onUnlockControls: (fullState) => {
+        isReplaying = false;
+        isLocalDropAnimating = false;
+        updateTurnDisplay();
+        GameBridge.showToast('Your turn to drop!', '🎯', 1800);
+      },
+
+      onSpectateMode: (fullState) => {
+        isReplaying = false;
+        isLocalDropAnimating = false;
+        updateTurnDisplay();
+      },
+    });
+
+    // Pass and Play host synchronization
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'SET_PASS_AND_PLAY') {
+        if (!GameBridge.state.isSolo || GameBridge.state.isBotMatch) return;
+        const enabled = e.data.payload?.enabled !== undefined ? Boolean(e.data.payload.enabled) : true;
+        GameBridge.state.isSolo = enabled;
+        if (enabled) {
+          GameBridge.state.myUserId = GameBridge.state.turnUserId || GameBridge.state.players[0];
+          GameBridge.isLocked = false;
+        }
+        updateTurnDisplay();
+      }
+    });
+
+  </script>
+</body>
+</html>

@@ -1,0 +1,2823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Two Truths &amp; a Wager</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-center: #0a1210;
+      --bg-edge: #07090c;
+      --surface-top: #111c19;
+      --surface-bottom: #0b1210;
+      --surface-elevated: #14221e;
+      --hairline: rgba(255, 255, 255, 0.085);
+      --hairline-strong: rgba(255, 255, 255, 0.16);
+      --emerald-hairline: rgba(16, 185, 129, 0.22);
+
+      --text-primary: #f4f4f5;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+
+      --emerald: #10b981;
+      --emerald-bright: #34d399;
+      --emerald-soft: rgba(16, 185, 129, 0.14);
+      --emerald-deep: #047857;
+
+      --gold: #f59e0b;
+      --gold-bright: #fbbf24;
+      --gold-soft: rgba(245, 158, 11, 0.15);
+      --gold-deep: #b45309;
+
+      --crimson: #ef4444;
+      --crimson-bright: #fca5a5;
+      --crimson-soft: rgba(239, 68, 68, 0.15);
+      --crimson-deep: #991b1b;
+
+      --radius-card: 18px;
+      --radius-inner: 10px;
+      --radius-dock: 20px;
+      --spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+      --flip-curve: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, var(--bg-center) 0%, var(--bg-edge) 100%);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    h1, h2, h3, h4 {
+      text-wrap: balance;
+      letter-spacing: -0.015em;
+    }
+
+    p, blockquote {
+      text-wrap: pretty;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden-el {
+      display: none !important;
+    }
+
+    /* Hide mute button when embedded in Chat.SO host iframe */
+    .is-embedded #sound-btn {
+      display: none !important;
+    }
+
+    /* Subtle tabletop grain */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        radial-gradient(rgba(16, 185, 129, 0.05) 1px, transparent 0);
+      background-size: 24px 24px;
+      opacity: 0.35;
+      z-index: 0;
+    }
+
+    /* Particle FX Canvas */
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    /* Main Viewport Shell */
+    #app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)) 14px;
+      gap: 10px;
+      will-change: transform;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 40px;
+      padding: 6px 10px;
+      background: rgba(14, 24, 20, 0.85);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .player-slot {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1 1 0;
+      transition: opacity 0.18s ease-out;
+    }
+
+    .player-slot.right {
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+
+    .player-slot.inactive {
+      opacity: 0.62;
+    }
+
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      flex: 0 0 28px;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-primary);
+      background: linear-gradient(145deg, #1b2f28, #0f1b17);
+      border: 1px solid var(--hairline-strong);
+      overflow: hidden;
+      position: relative;
+      transition: border-color 0.18s ease-out, box-shadow 0.18s ease-out;
+    }
+
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .player-slot.active-turn .avatar {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+    }
+
+    .player-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 2px;
+    }
+
+    .player-slot.right .player-meta {
+      align-items: flex-end;
+    }
+
+    .player-name {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 86px;
+      line-height: 1.1;
+    }
+
+    .player-slot.active-turn .player-name {
+      color: var(--text-primary);
+    }
+
+    .chip-bank-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: 9999px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: var(--gold-bright);
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.3;
+      font-variant-numeric: tabular-nums;
+      transition: transform 0.18s var(--spring);
+    }
+
+    .chip-bank-badge.pop {
+      transform: scale(1.14);
+    }
+
+    .chip-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fde68a, #d97706);
+      border: 1px dashed rgba(255, 255, 255, 0.65);
+      flex: 0 0 7px;
+    }
+
+    .top-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .round-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .round-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      transition: transform 0.18s var(--spring), background-color 0.18s ease-out, border-color 0.18s ease-out;
+    }
+
+    .round-dot.done {
+      background: var(--emerald);
+      border-color: var(--emerald-bright);
+    }
+
+    .round-dot.current {
+      background: var(--gold);
+      border-color: var(--gold-bright);
+      transform: scale(1.2);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22);
+    }
+
+    .round-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: transform 0.15s ease-out, background-color 0.15s ease-out, color 0.15s ease-out;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Stage Body */
+    .stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      padding-bottom: 2px;
+    }
+
+    .stage::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Compact Role Bar */
+    .role-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+      flex: 0 0 auto;
+    }
+
+    .role-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .role-pill {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      border: 1px solid var(--emerald-hairline);
+      background: var(--emerald-soft);
+      color: var(--emerald-bright);
+      flex: 0 0 auto;
+    }
+
+    .role-pill.detective {
+      border-color: rgba(245, 158, 11, 0.35);
+      background: var(--gold-soft);
+      color: var(--gold-bright);
+    }
+
+    .role-heading {
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 9999px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      flex: 0 0 auto;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-chip.locked {
+      border-color: rgba(239, 68, 68, 0.35);
+      background: var(--crimson-soft);
+      color: var(--crimson-bright);
+    }
+
+    /* Statement Cards Stack */
+    .cards-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    /* Storyteller Card */
+    .st-card {
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-card);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 20px rgba(0, 0, 0, 0.32);
+      transition: border-color 0.16s ease-out, box-shadow 0.16s ease-out;
+    }
+
+    .st-card.is-lie {
+      border-color: rgba(239, 68, 68, 0.5);
+      box-shadow: inset 0 1px 0 rgba(239, 68, 68, 0.15), 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .st-card.is-truth {
+      border-color: rgba(16, 185, 129, 0.28);
+    }
+
+    .st-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .st-card-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .card-num {
+      font-size: 11px;
+      font-weight: 750;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--hairline);
+      padding: 2px 7px;
+      border-radius: 8px;
+      line-height: 1.25;
+    }
+
+    .char-count {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .st-card-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .idea-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.14s ease-out, background-color 0.14s ease-out, color 0.14s ease-out;
+    }
+
+    .idea-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text-primary);
+    }
+
+    .idea-btn:active {
+      transform: scale(0.95);
+    }
+
+    .lie-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.14s ease-out, background-color 0.16s ease-out, border-color 0.16s ease-out, color 0.16s ease-out;
+    }
+
+    .lie-toggle:active {
+      transform: scale(0.96);
+    }
+
+    .lie-toggle.active-lie {
+      background: var(--crimson-soft);
+      border-color: rgba(239, 68, 68, 0.6);
+      color: var(--crimson-bright);
+    }
+
+    .lie-toggle.active-truth {
+      background: var(--emerald-soft);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: var(--emerald-bright);
+    }
+
+    .st-textarea {
+      width: 100%;
+      resize: none;
+      background: rgba(6, 10, 9, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: var(--radius-inner);
+      padding: 8px 10px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.35;
+      outline: none;
+      transition: border-color 0.15s ease-out, background-color 0.15s ease-out;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .st-textarea::placeholder {
+      color: var(--text-muted);
+    }
+
+    .st-textarea:focus {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(6, 10, 9, 0.9);
+    }
+
+    /* Detective 3D Flip Cards */
+    .flip-card {
+      perspective: 1000px;
+      cursor: pointer;
+    }
+
+    .flip-card.locked {
+      cursor: default;
+    }
+
+    .flip-card-inner {
+      position: relative;
+      width: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.62s var(--flip-curve);
+      display: grid;
+    }
+
+    .flip-card.flipped .flip-card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .flip-face {
+      grid-area: 1 / 1;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-card);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 20px rgba(0, 0, 0, 0.34);
+      transition: border-color 0.16s ease-out, box-shadow 0.16s ease-out, transform 0.14s ease-out;
+    }
+
+    .flip-card:not(.locked):not(.flipped):active .flip-face-front {
+      transform: scale(0.985);
+    }
+
+    .flip-card.selected .flip-face-front {
+      border-color: rgba(239, 68, 68, 0.72);
+      box-shadow:
+        inset 0 1px 0 rgba(239, 68, 68, 0.22),
+        0 0 0 1px rgba(239, 68, 68, 0.32),
+        0 10px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .flip-face-back {
+      transform: rotateY(180deg);
+    }
+
+    .flip-face-back.reveal-truth {
+      border-color: rgba(16, 185, 129, 0.5);
+      background: linear-gradient(180deg, #0f211b 0%, #0a1411 100%);
+      box-shadow: inset 0 1px 0 rgba(16, 185, 129, 0.2), 0 8px 22px rgba(0, 0, 0, 0.4);
+    }
+
+    .flip-face-back.reveal-lie {
+      border-color: rgba(239, 68, 68, 0.65);
+      background: linear-gradient(180deg, #251316 0%, #140b0d 100%);
+      box-shadow: inset 0 1px 0 rgba(239, 68, 68, 0.24), 0 10px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .card-face-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-face-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .suspect-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: var(--crimson-soft);
+      border: 1px solid rgba(239, 68, 68, 0.55);
+      color: var(--crimson-bright);
+    }
+
+    .verdict-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 9999px;
+    }
+
+    .verdict-badge.truth {
+      background: var(--emerald-soft);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      color: var(--emerald-bright);
+    }
+
+    .verdict-badge.lie {
+      background: var(--crimson-soft);
+      border: 1px solid rgba(239, 68, 68, 0.6);
+      color: var(--crimson-bright);
+    }
+
+    .pick-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 9999px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: var(--gold-bright);
+    }
+
+    .statement-body {
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.38;
+      color: var(--text-primary);
+      text-wrap: pretty;
+      word-break: break-word;
+    }
+
+    /* 3D Ceramic Chip Wager Dock */
+    .wager-dock {
+      background: linear-gradient(180deg, rgba(17, 29, 25, 0.96) 0%, rgba(10, 16, 14, 0.98) 100%);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-dock);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 12px 28px rgba(0, 0, 0, 0.45);
+      flex: 0 0 auto;
+    }
+
+    .wager-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .wager-readout {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .wager-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .wager-value {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--gold-bright);
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    .wager-cap {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .reset-wager-btn {
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.14s ease-out, background-color 0.14s ease-out, color 0.14s ease-out;
+    }
+
+    .reset-wager-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text-primary);
+    }
+
+    .reset-wager-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .reset-wager-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    /* Tactile 3D Poker Chips Row */
+    .chips-tray {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      padding: 2px 4px;
+    }
+
+    .poker-chip {
+      position: relative;
+      height: 52px;
+      border-radius: 9999px;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      transition: transform 0.14s var(--spring), box-shadow 0.14s ease-out, opacity 0.15s ease-out;
+      outline: none;
+    }
+
+    .poker-chip::before {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: 9999px;
+      border: 2px dashed rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+    }
+
+    .poker-chip::after {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.16), transparent 65%);
+      pointer-events: none;
+    }
+
+    .poker-chip.chip-10 {
+      background: radial-gradient(circle at 35% 30%, #10b981, #047857);
+      box-shadow: 0 4px 0 #064e3b, 0 7px 14px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    .poker-chip.chip-25 {
+      background: radial-gradient(circle at 35% 30%, #3b82f6, #1d4ed8);
+      box-shadow: 0 4px 0 #1e3a8a, 0 7px 14px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    .poker-chip.chip-50 {
+      background: radial-gradient(circle at 35% 30%, #ef4444, #b91c1c);
+      box-shadow: 0 4px 0 #7f1d1d, 0 7px 14px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    .poker-chip.chip-max {
+      background: radial-gradient(circle at 35% 30%, #fbbf24, #b45309);
+      color: #181207;
+      box-shadow: 0 4px 0 #78350f, 0 7px 14px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+
+    .poker-chip.chip-max::before {
+      border-color: rgba(24, 18, 7, 0.38);
+    }
+
+    .poker-chip:active:not(:disabled) {
+      transform: translateY(3px) scale(0.96);
+    }
+
+    .poker-chip.chip-10:active:not(:disabled) { box-shadow: 0 1px 0 #064e3b, 0 3px 6px rgba(0, 0, 0, 0.45); }
+    .poker-chip.chip-25:active:not(:disabled) { box-shadow: 0 1px 0 #1e3a8a, 0 3px 6px rgba(0, 0, 0, 0.45); }
+    .poker-chip.chip-50:active:not(:disabled) { box-shadow: 0 1px 0 #7f1d1d, 0 3px 6px rgba(0, 0, 0, 0.45); }
+    .poker-chip.chip-max:active:not(:disabled) { box-shadow: 0 1px 0 #78350f, 0 3px 6px rgba(0, 0, 0, 0.45); }
+
+    .poker-chip:disabled {
+      opacity: 0.38;
+      cursor: default;
+    }
+
+    .read-input {
+      width: 100%;
+      background: rgba(6, 10, 9, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 11px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s ease-out;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .read-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .read-input:focus {
+      border-color: rgba(245, 158, 11, 0.55);
+    }
+
+    /* Primary Action Button */
+    .primary-btn {
+      width: 100%;
+      height: 46px;
+      border-radius: 12px;
+      border: 1px solid rgba(16, 185, 129, 0.55);
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+      color: #04130e;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 20px rgba(16, 185, 129, 0.22);
+      transition: transform 0.14s ease-out, opacity 0.15s ease-out, filter 0.15s ease-out;
+      flex: 0 0 auto;
+    }
+
+    .primary-btn.gold-cta {
+      border-color: rgba(251, 191, 36, 0.6);
+      background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+      color: #1a1102;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 8px 20px rgba(245, 158, 11, 0.22);
+    }
+
+    .primary-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .primary-btn:disabled {
+      opacity: 0.38;
+      cursor: default;
+      box-shadow: none;
+    }
+
+    .btn-arrow {
+      display: inline-block;
+      transform: translateX(1px);
+    }
+
+    /* Outcome Reveal Banner */
+    .outcome-banner {
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-dock);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      animation: popIn 0.2s var(--spring);
+      flex: 0 0 auto;
+    }
+
+    .outcome-banner.caught {
+      border-color: rgba(16, 185, 129, 0.5);
+      box-shadow: inset 0 1px 0 rgba(16, 185, 129, 0.2), 0 10px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .outcome-banner.fooled {
+      border-color: rgba(239, 68, 68, 0.55);
+      box-shadow: inset 0 1px 0 rgba(239, 68, 68, 0.2), 0 10px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .outcome-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .outcome-title {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .outcome-banner.caught .outcome-title { color: var(--emerald-bright); }
+    .outcome-banner.fooled .outcome-title { color: var(--crimson-bright); }
+
+    .outcome-deltas {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .delta-pill {
+      padding: 2px 8px;
+      border-radius: 9999px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .delta-pill.win {
+      border-color: rgba(16, 185, 129, 0.4);
+      background: var(--emerald-soft);
+      color: var(--emerald-bright);
+    }
+
+    .delta-pill.loss {
+      border-color: rgba(239, 68, 68, 0.4);
+      background: var(--crimson-soft);
+      color: var(--crimson-bright);
+    }
+
+    .outcome-comment {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-style: italic;
+    }
+
+    @keyframes popIn {
+      from {
+        opacity: 0;
+        transform: scale(0.95);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    /* Waiting / Spectate View */
+    .wait-card {
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-dock);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .wait-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .wait-title {
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--text-primary);
+    }
+
+    .wait-preview-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .wait-preview-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--hairline);
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    /* Standings & Bluff Archive View */
+    .standings-hero {
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: var(--radius-dock);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 26px rgba(0, 0, 0, 0.42);
+    }
+
+    .standings-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .standings-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .standings-sub {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold-bright);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .standings-duo {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .standing-player {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .standing-player.winner {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .standing-p-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .standing-p-chips {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--gold-bright);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+
+    .archive-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .archive-item {
+      background: rgba(14, 23, 20, 0.85);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .archive-item-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .archive-statements {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .archive-line {
+      font-size: 12px;
+      line-height: 1.35;
+      color: var(--text-secondary);
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.025);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .archive-line.is-lie {
+      background: rgba(239, 68, 68, 0.1);
+      color: var(--text-primary);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+    }
+
+    .archive-tags {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .mini-tag {
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 1px 5px;
+      border-radius: 9999px;
+    }
+
+    .mini-tag.lie {
+      background: var(--crimson-soft);
+      color: var(--crimson-bright);
+    }
+
+    .mini-tag.pick {
+      background: var(--gold-soft);
+      color: var(--gold-bright);
+    }
+
+    /* Slide-Up Archive Sheet */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 50;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease-out;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer-sheet {
+      width: 100%;
+      max-width: 480px;
+      max-height: 78vh;
+      background: #0d1613;
+      border-top: 1px solid var(--hairline-strong);
+      border-radius: 20px 20px 0 0;
+      padding: 14px 16px max(18px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transform: translateY(20px);
+      transition: transform 0.2s var(--spring);
+    }
+
+    .drawer-backdrop.open .drawer-sheet {
+      transform: translateY(0);
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .drawer-scroll {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      scrollbar-width: none;
+    }
+
+    .drawer-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Replay Overlay for Opponent Turn */
+    .replay-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: var(--gold-bright);
+      font-size: 11px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fx-canvas"></canvas>
+  <canvas id="snapshot-canvas" width="640" height="360" class="hidden-el"></canvas>
+
+  <div id="app-shell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="player-slot" id="p1-slot">
+        <div class="avatar" id="p1-avatar">P1</div>
+        <div class="player-meta">
+          <span class="player-name" id="p1-name">Player 1</span>
+          <span class="chip-bank-badge tabular" id="p1-chips-badge">
+            <span class="chip-dot"></span>
+            <span id="p1-chips">100</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="top-center">
+        <div class="round-dots" id="round-dots">
+          <span class="round-dot"></span>
+          <span class="round-dot"></span>
+          <span class="round-dot"></span>
+          <span class="round-dot"></span>
+        </div>
+        <span class="round-label tabular" id="round-counter">R1/4</span>
+      </div>
+
+      <div class="player-slot right" id="p2-slot">
+        <div class="avatar" id="p2-avatar">P2</div>
+        <div class="player-meta">
+          <span class="player-name" id="p2-name">Player 2</span>
+          <span class="chip-bank-badge tabular" id="p2-chips-badge">
+            <span class="chip-dot"></span>
+            <span id="p2-chips">100</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn hidden-el" id="archive-btn" type="button" aria-label="Bluff Archive" title="Bluff Archive">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="sound-btn" type="button" aria-label="Toggle sound" title="Sound">
+          <svg id="icon-sound-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+          <svg id="icon-sound-off" class="hidden-el" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Dynamic Stage -->
+    <main class="stage" id="stage"></main>
+  </div>
+
+  <!-- Bluff Archive Drawer -->
+  <div class="drawer-backdrop" id="archive-drawer">
+    <div class="drawer-sheet">
+      <div class="drawer-head">
+        <span class="drawer-title tabular" id="drawer-title">Bluff Archive</span>
+        <button class="icon-btn" id="drawer-close-btn" type="button" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="drawer-scroll" id="drawer-body"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { GameBridge } from '../shared/GameBridge.js?v=15';
+    import { SoundFX } from '../shared/SoundFX.js?v=15';
+
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+    }
+
+    // Optional shared SnapshotRenderer with built-in 640x360 canvas fallback
+    let SharedSnapshotRenderer = null;
+    import('../shared/SnapshotRenderer.js?v=15')
+      .then((mod) => {
+        SharedSnapshotRenderer = mod?.SnapshotRenderer || mod?.default || null;
+      })
+      .catch(() => {
+        SharedSnapshotRenderer = null;
+      });
+
+    // -----------------------------------------------------------------
+    // 45-Prompt Inspiration Deck (SA campus/res/taxi + universal stories)
+    // -----------------------------------------------------------------
+    const IDEA_POOL = [
+      "I once sat front seat in a Quantum taxi and did all the change math without a mistake.",
+      "I submitted a final assignment at 23:59 using my phone hotspot during Stage 6.",
+      "I slept through an 8am lecture after swearing I'd only rest my eyes for five minutes.",
+      "I set off the res smoke alarm trying to warm up Woolies rotisserie chicken.",
+      "I once took the wrong Jammie Shuttle and ended up across town in pajamas.",
+      "I braaied boerewors by phone flashlight during a four-hour evening blackout.",
+      "I ordered Nando's Extra Hot to impress someone and couldn't speak for ten minutes.",
+      "The Checkers Sixty60 rider knows my gate code and my usual snack order by heart.",
+      "I faked knowing Afrikaans during a road trip and ordered the wrong meal completely.",
+      "I've never broken a single bone in my body despite growing up climbing roofs.",
+      "I once ran into a local celebrity at O.R. Tambo and pretended I didn't recognize them.",
+      "I won a radio call-in competition once and never actually collected the prize.",
+      "I walked out of my res room in a towel and locked my keys inside on a Sunday morning.",
+      "I accidentally joined the wrong tutorial class for three weeks before realizing.",
+      "I cried during a Spur birthday song even though it wasn't even my birthday.",
+      "I survived an entire exam week on instant noodles and two-litre energade.",
+      "I once chased down a Gautrain bus in slides and actually caught it.",
+      "I convinced a tourist that a hadeda ibis is South Africa's rarest songbird.",
+      "I have read the same first chapter of a novel four times this year without finishing.",
+      "I once drove two hours with the handbrake slightly up and wondered about the smell.",
+      "I accidentally replied-all to an entire faculty mailing list instead of my tutor.",
+      "I can recite the exact lyrics to an old soapie theme song from childhood.",
+      "I once ate an entire tub of caramel popcorn before the movie trailers even finished.",
+      "I got lost inside Sandton City trying to find the parking level I came in from.",
+      "I paid for a gym membership for eight months and went exactly twice.",
+      "I once dropped my phone face-down in wet concrete and still used it for a year.",
+      "I pretended to understand cricket rules for an entire Test match just to fit in.",
+      "I baked a birthday cake with salt instead of sugar and nobody told me until slice two.",
+      "I once missed a flight by twelve minutes because I stopped for biltong at duty-free.",
+      "I learned how to parallel park during my actual driver's license test.",
+      "I kept a library book for two years until the fine cost more than the textbook.",
+      "I once fell asleep on a noisy long-distance bus and woke up two stops past home.",
+      "I had a pet rooster growing up that chased the postman down the driveway.",
+      "I wrote an entire essay on a cracked phone screen in the back of a moving taxi.",
+      "I accidentally tipped my barber double because I miscounted the notes in the dark.",
+      "I once went to a formal dinner wearing two slightly different black shoes.",
+      "I won a spelling bee in primary school and still spell 'necessary' wrong.",
+      "I locked myself out of my own laptop five minutes before a live presentation.",
+      "I've eaten cold leftover pap straight from the pot at 2am and regretted nothing.",
+      "I once waved enthusiastically at a stranger who was waving at someone behind me.",
+      "I swam in freezing Cape Town ocean water for ten full minutes on a dare.",
+      "I memorized my student number faster than I memorized my own phone number.",
+      "I once carried a kettle to a friend's room just to charge my phone on backup power.",
+      "I talked my way out of a campus parking fine using sheer polite confusion.",
+      "I still keep a ticket stub from the best concert I ever went to in my wallet."
+    ];
+
+    // -----------------------------------------------------------------
+    // Safe Web Audio Fallback + SoundFX Adapter
+    // -----------------------------------------------------------------
+    let fallbackAudioCtx = null;
+    function getAudioCtx() {
+      if (fallbackAudioCtx) return fallbackAudioCtx;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      fallbackAudioCtx = new Ctx();
+      return fallbackAudioCtx;
+    }
+
+    function playFallbackTone(freq, duration = 0.08, type = 'triangle', gainPeak = 0.09, delay = 0) {
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        if (ctx.state === 'suspended') ctx.resume();
+        const t = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + duration + 0.02);
+      } catch {}
+    }
+
+    let lastTypeSoundAt = 0;
+    const AudioAdapter = {
+      typewriter() {
+        if (SoundFX.muted) return;
+        const now = performance.now();
+        if (now - lastTypeSoundAt < 45) return;
+        lastTypeSoundAt = now;
+        if (typeof SoundFX.playTypewriterClick === 'function') {
+          SoundFX.playTypewriterClick();
+        } else {
+          playFallbackTone(880, 0.03, 'square', 0.04);
+        }
+      },
+      flagLock() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playFlagLock === 'function') {
+          SoundFX.playFlagLock();
+        } else {
+          playFallbackTone(520, 0.08, 'triangle', 0.08);
+        }
+      },
+      chipClink(count = 1) {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playChipClink === 'function') {
+          SoundFX.playChipClink(count);
+        } else {
+          const n = Math.min(5, Math.max(1, count));
+          for (let i = 0; i < n; i++) {
+            playFallbackTone(2400 + i * 280, 0.055, 'sine', 0.07, i * 0.04);
+          }
+        }
+      },
+      revealFlip() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playRevealFlip === 'function') {
+          SoundFX.playRevealFlip();
+        } else {
+          playFallbackTone(340, 0.14, 'triangle', 0.08);
+        }
+      },
+      syncChime() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playSyncChime === 'function') {
+          SoundFX.playSyncChime();
+        } else {
+          playFallbackTone(587, 0.12, 'sine', 0.09, 0);
+          playFallbackTone(880, 0.18, 'sine', 0.09, 0.08);
+        }
+      },
+      redFlagBuzzer() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playRedFlagBuzzer === 'function') {
+          SoundFX.playRedFlagBuzzer();
+        } else {
+          playFallbackTone(165, 0.22, 'sawtooth', 0.08, 0);
+          playFallbackTone(135, 0.24, 'sawtooth', 0.08, 0.11);
+        }
+      }
+    };
+
+    // -----------------------------------------------------------------
+    // Particle Burst (Round gold/emerald chip discs — zero sparkles)
+    // -----------------------------------------------------------------
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    const particles = [];
+    let fxRunning = false;
+
+    function resizeFxCanvas() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      fxCanvas.width = Math.floor(window.innerWidth * dpr);
+      fxCanvas.height = Math.floor(window.innerHeight * dpr);
+      fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeFxCanvas);
+    resizeFxCanvas();
+
+    function spawnChipParticles() {
+      const cx = window.innerWidth * 0.5;
+      const cy = window.innerHeight * 0.48;
+      const colors = ['#fbbf24', '#f59e0b', '#10b981', '#34d399'];
+      for (let i = 0; i < 28; i++) {
+        const angle = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.25;
+        const speed = 2.6 + Math.random() * 5.2;
+        particles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 2.2,
+          r: 4 + Math.random() * 3.5,
+          color: colors[i % colors.length],
+          alpha: 1,
+          spin: Math.random() * Math.PI,
+          vSpin: (Math.random() - 0.5) * 0.25
+        });
+      }
+      if (!fxRunning) {
+        fxRunning = true;
+        requestAnimationFrame(tickParticles);
+      }
+    }
+
+    function tickParticles() {
+      fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.19;
+        p.vx *= 0.985;
+        p.spin += p.vSpin;
+        p.alpha -= 0.018;
+        if (p.alpha <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        fxCtx.save();
+        fxCtx.globalAlpha = Math.max(0, p.alpha);
+        fxCtx.translate(p.x, p.y);
+        fxCtx.scale(Math.cos(p.spin), 1);
+        fxCtx.beginPath();
+        fxCtx.arc(0, 0, p.r, 0, Math.PI * 2);
+        fxCtx.fillStyle = p.color;
+        fxCtx.fill();
+        fxCtx.lineWidth = 1;
+        fxCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+        fxCtx.stroke();
+        fxCtx.restore();
+      }
+      if (particles.length > 0) {
+        requestAnimationFrame(tickParticles);
+      } else {
+        fxRunning = false;
+      }
+    }
+
+    // Quadratic Trauma Screen Shake
+    const appShell = document.getElementById('app-shell');
+    function triggerTraumaShake() {
+      const start = performance.now();
+      const duration = 420;
+      function frame(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const trauma = (1 - t) * (1 - t);
+        const mag = trauma * 9;
+        const dx = (Math.random() * 2 - 1) * mag;
+        const dy = (Math.random() * 2 - 1) * mag * 0.7;
+        appShell.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+        if (t < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          appShell.style.transform = '';
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // -----------------------------------------------------------------
+    // DOM & State
+    // -----------------------------------------------------------------
+    const MAX_ROUNDS = 4;
+    const STARTING_CHIPS = 100;
+    const MIN_WAGER = 20;
+
+    const stageEl = document.getElementById('stage');
+    const p1SlotEl = document.getElementById('p1-slot');
+    const p2SlotEl = document.getElementById('p2-slot');
+    const p1AvatarEl = document.getElementById('p1-avatar');
+    const p2AvatarEl = document.getElementById('p2-avatar');
+    const p1NameEl = document.getElementById('p1-name');
+    const p2NameEl = document.getElementById('p2-name');
+    const p1ChipsEl = document.getElementById('p1-chips');
+    const p2ChipsEl = document.getElementById('p2-chips');
+    const p1ChipsBadge = document.getElementById('p1-chips-badge');
+    const p2ChipsBadge = document.getElementById('p2-chips-badge');
+    const roundDotsEl = document.getElementById('round-dots');
+    const roundCounterEl = document.getElementById('round-counter');
+    const archiveBtn = document.getElementById('archive-btn');
+    const archiveDrawer = document.getElementById('archive-drawer');
+    const drawerTitle = document.getElementById('drawer-title');
+    const drawerBody = document.getElementById('drawer-body');
+    const drawerCloseBtn = document.getElementById('drawer-close-btn');
+    const soundBtn = document.getElementById('sound-btn');
+    const iconSoundOn = document.getElementById('icon-sound-on');
+    const iconSoundOff = document.getElementById('icon-sound-off');
+    const snapshotCanvas = document.getElementById('snapshot-canvas');
+
+    let p1Id = 'local_player_1';
+    let p2Id = 'solo_player_2';
+    let p1Profile = { id: p1Id, displayName: 'Player 1', avatarUrl: '' };
+    let p2Profile = { id: p2Id, displayName: 'Player 2', avatarUrl: '' };
+
+    let gameState = createInitialState();
+
+    // Ephemeral UI draft state
+    let draftStatements = ['', '', ''];
+    let draftLieIndex = null;
+    let ideaOffsets = [
+      Math.floor(Math.random() * IDEA_POOL.length),
+      Math.floor(Math.random() * IDEA_POOL.length),
+      Math.floor(Math.random() * IDEA_POOL.length),
+    ];
+
+    let selectedGuessIndex = null;
+    let activeWager = MIN_WAGER;
+    let activeReadComment = '';
+
+    // Reveal / Replay state
+    let roundReveal = null; // { entry, flipped: false, isFinal: false, isReplay: false }
+    let revealFlipTimer = null;
+    let finalStandingsTimer = null;
+    let showingStandings = false;
+
+    function createInitialState() {
+      return {
+        round: 1,
+        maxRounds: MAX_ROUNDS,
+        chips: { [p1Id]: STARTING_CHIPS, [p2Id]: STARTING_CHIPS },
+        pending_hand: null,
+        history: []
+      };
+    }
+
+    function normalizeState(raw) {
+      if (!raw || typeof raw !== 'object') {
+        return createInitialState();
+      }
+      const history = Array.isArray(raw.history) ? raw.history : [];
+      const chips = {
+        [p1Id]: typeof raw.chips?.[p1Id] === 'number' ? raw.chips[p1Id] : STARTING_CHIPS,
+        [p2Id]: typeof raw.chips?.[p2Id] === 'number' ? raw.chips[p2Id] : STARTING_CHIPS,
+      };
+      const round = typeof raw.round === 'number'
+        ? Math.min(MAX_ROUNDS, Math.max(1, raw.round))
+        : Math.min(MAX_ROUNDS, history.length + 1);
+
+      return {
+        round,
+        maxRounds: MAX_ROUNDS,
+        chips,
+        pending_hand: raw.pending_hand && Array.isArray(raw.pending_hand.statements)
+          ? raw.pending_hand
+          : null,
+        history
+      };
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getInitials(name) {
+      const parts = String(name || 'P').trim().split(/\s+/);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return String(name || 'P').slice(0, 2).toUpperCase();
+    }
+
+    function extractPlayers(bridgeState) {
+      const players = Array.isArray(bridgeState?.players) ? bridgeState.players : [];
+      const profiles = Array.isArray(bridgeState?.playerProfiles) ? bridgeState.playerProfiles : [];
+
+      p1Id = players[0] || bridgeState?.myUserId || 'local_player_1';
+      p2Id = players[1] || (p1Id === 'solo_player_2' ? 'local_player_1' : 'solo_player_2');
+
+      const findProf = (id, fallbackName) => {
+        const found = profiles.find((p) => p && p.id === id);
+        return {
+          id,
+          displayName: found?.displayName || found?.username || fallbackName,
+          avatarUrl: found?.avatarUrl || found?.avatar || ''
+        };
+      };
+
+      p1Profile = findProf(p1Id, 'Player 1');
+      p2Profile = findProf(p2Id, 'Player 2');
+    }
+
+    function getPlayerName(id) {
+      if (id === p1Id) return p1Profile.displayName;
+      if (id === p2Id) return p2Profile.displayName;
+      return 'Player';
+    }
+
+    function getOtherPlayerId(id) {
+      return id === p1Id ? p2Id : p1Id;
+    }
+
+    function getStorytellerForRound(roundNum) {
+      return roundNum % 2 === 1 ? p1Id : p2Id;
+    }
+
+    function isSoloMode() {
+      return Boolean(GameBridge.state.isSolo || GameBridge.passAndPlay);
+    }
+
+    function isMyTurnNow() {
+      if (GameBridge.state.status === 'completed' || gameState.history.length >= MAX_ROUNDS) return false;
+      return Boolean(
+        isSoloMode() ||
+        GameBridge.state.myUserId === GameBridge.state.turnUserId
+      );
+    }
+
+    function getActiveActorId() {
+      if (gameState.pending_hand) {
+        return getOtherPlayerId(gameState.pending_hand.storytellerId);
+      }
+      return GameBridge.state.turnUserId || getStorytellerForRound(gameState.round);
+    }
+
+    function renderAvatar(el, profile) {
+      if (profile.avatarUrl) {
+        el.innerHTML = `<img src="${escapeHtml(profile.avatarUrl)}" alt="${escapeHtml(profile.displayName)}" />`;
+      } else {
+        el.textContent = getInitials(profile.displayName);
+      }
+    }
+
+    function syncSoundIcons() {
+      iconSoundOn.classList.toggle('hidden-el', SoundFX.muted);
+      iconSoundOff.classList.toggle('hidden-el', !SoundFX.muted);
+    }
+
+    soundBtn.addEventListener('click', () => {
+      SoundFX.toggleMute();
+      syncSoundIcons();
+    });
+
+    // -----------------------------------------------------------------
+    // Top Bar Rendering
+    // -----------------------------------------------------------------
+    let prevP1Chips = STARTING_CHIPS;
+    let prevP2Chips = STARTING_CHIPS;
+
+    function updateTopBar() {
+      renderAvatar(p1AvatarEl, p1Profile);
+      renderAvatar(p2AvatarEl, p2Profile);
+
+      const solo = isSoloMode();
+      p1NameEl.textContent = (!solo && GameBridge.state.myUserId === p1Id) ? 'You' : p1Profile.displayName;
+      p2NameEl.textContent = (!solo && GameBridge.state.myUserId === p2Id) ? 'You' : p2Profile.displayName;
+
+      const c1 = gameState.chips[p1Id] ?? STARTING_CHIPS;
+      const c2 = gameState.chips[p2Id] ?? STARTING_CHIPS;
+      p1ChipsEl.textContent = String(c1);
+      p2ChipsEl.textContent = String(c2);
+
+      if (c1 !== prevP1Chips) {
+        p1ChipsBadge.classList.add('pop');
+        setTimeout(() => p1ChipsBadge.classList.remove('pop'), 260);
+        prevP1Chips = c1;
+      }
+      if (c2 !== prevP2Chips) {
+        p2ChipsBadge.classList.add('pop');
+        setTimeout(() => p2ChipsBadge.classList.remove('pop'), 260);
+        prevP2Chips = c2;
+      }
+
+      const activeId = getActiveActorId();
+      const matchDone = showingStandings || gameState.history.length >= MAX_ROUNDS || GameBridge.state.status === 'completed';
+
+      p1SlotEl.classList.toggle('active-turn', !matchDone && activeId === p1Id);
+      p1SlotEl.classList.toggle('inactive', !matchDone && activeId !== p1Id);
+      p2SlotEl.classList.toggle('active-turn', !matchDone && activeId === p2Id);
+      p2SlotEl.classList.toggle('inactive', !matchDone && activeId !== p2Id);
+
+      const completedCount = gameState.history.length;
+      const displayRound = Math.min(MAX_ROUNDS, gameState.round);
+      roundCounterEl.textContent = completedCount >= MAX_ROUNDS ? '4/4' : `R${displayRound}/${MAX_ROUNDS}`;
+
+      const dots = roundDotsEl.querySelectorAll('.round-dot');
+      dots.forEach((dot, idx) => {
+        dot.classList.remove('done', 'current');
+        if (idx < completedCount) {
+          dot.classList.add('done');
+        } else if (!matchDone && idx === completedCount) {
+          dot.classList.add('current');
+        }
+      });
+
+      archiveBtn.classList.toggle('hidden-el', completedCount === 0);
+    }
+
+    // -----------------------------------------------------------------
+    // Archive Drawer
+    // -----------------------------------------------------------------
+    function buildArchiveItemHtml(item) {
+      const outcomeLabel = item.caught ? 'BLUFF CAUGHT' : 'FOOLED YOU';
+      const outcomeColor = item.caught ? 'var(--emerald-bright)' : 'var(--crimson-bright)';
+      const lines = (item.statements || []).map((text, idx) => {
+        const isLie = idx === item.lieIndex;
+        const isPick = idx === item.guessedIndex;
+        return `
+          <div class="archive-line ${isLie ? 'is-lie' : ''}">
+            <span><strong class="tabular">#${idx + 1}</strong> ${escapeHtml(text)}</span>
+            <span class="archive-tags">
+              ${isLie ? '<span class="mini-tag lie">Lie</span>' : ''}
+              ${isPick ? '<span class="mini-tag pick">Pick</span>' : ''}
+            </span>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="archive-item">
+          <div class="archive-item-head">
+            <span style="color:var(--text-secondary)">R${item.round} • ${escapeHtml(item.storytellerName)} vs ${escapeHtml(item.detectiveName)}</span>
+            <span style="color:${outcomeColor}">${outcomeLabel} • ${item.wager}</span>
+          </div>
+          <div class="archive-statements">${lines}</div>
+          ${item.comment ? `<div class="outcome-comment">"${escapeHtml(item.comment)}"</div>` : ''}
+        </div>
+      `;
+    }
+
+    archiveBtn.addEventListener('click', () => {
+      if (gameState.history.length === 0) return;
+      drawerTitle.textContent = `Bluff Archive (${gameState.history.length}/${MAX_ROUNDS})`;
+      drawerBody.innerHTML = gameState.history.slice().reverse().map(buildArchiveItemHtml).join('');
+      archiveDrawer.classList.add('open');
+    });
+
+    drawerCloseBtn.addEventListener('click', () => archiveDrawer.classList.remove('open'));
+    archiveDrawer.addEventListener('click', (e) => {
+      if (e.target === archiveDrawer) archiveDrawer.classList.remove('open');
+    });
+
+    // -----------------------------------------------------------------
+    // 16:9 Snapshot Generator (Shared SnapshotRenderer + Canvas Fallback)
+    // NEVER leaks lieIndex while pending_hand is active!
+    // -----------------------------------------------------------------
+    function wrapCanvasLines(ctx, text, maxWidth, maxLines) {
+      const words = String(text || '').trim().split(/\s+/);
+      const lines = [];
+      let current = '';
+      for (const word of words) {
+        const test = current ? `${current} ${word}` : word;
+        if (ctx.measureText(test).width <= maxWidth) {
+          current = test;
+        } else {
+          if (current) lines.push(current);
+          current = word;
+          if (lines.length === maxLines) break;
+        }
+      }
+      if (current && lines.length < maxLines) lines.push(current);
+      return lines;
+    }
+
+    function drawFallbackSnapshot(opts) {
+      const ctx = snapshotCanvas.getContext('2d');
+      if (!ctx) return snapshotCanvas;
+      const W = 640;
+      const H = 360;
+
+      const bg = ctx.createRadialGradient(W * 0.5, H * 0.35, 24, W * 0.5, H * 0.5, W * 0.7);
+      bg.addColorStop(0, '#0a1210');
+      bg.addColorStop(1, '#07090c');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Card frame
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(32, 26, W - 64, H - 52, 20);
+      ctx.fillStyle = '#101a17';
+      ctx.fill();
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = opts.accentColor === '#f59e0b'
+        ? 'rgba(245, 158, 11, 0.45)'
+        : 'rgba(16, 185, 129, 0.42)';
+      ctx.stroke();
+      ctx.restore();
+
+      // Top pills
+      ctx.fillStyle = '#34d399';
+      ctx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(opts.title || 'Two Truths & a Wager', 56, 60);
+
+      ctx.fillStyle = '#d4d4d8';
+      ctx.font = '700 12px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(opts.badgeText || '', W - 56, 60);
+
+      // Center prompt
+      ctx.fillStyle = '#f4f4f5';
+      ctx.font = '700 22px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'left';
+      const lines = wrapCanvasLines(ctx, opts.promptText, W - 112, 3);
+      lines.forEach((line, i) => {
+        ctx.fillText(line, 56, 138 + i * 32);
+      });
+
+      if (opts.subText) {
+        ctx.fillStyle = opts.accentColor || '#10b981';
+        ctx.font = '600 14px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(opts.subText, 56, 250);
+      }
+
+      // Bottom chip counts
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '700 14px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(opts.leftPill || '', 56, 304);
+      ctx.textAlign = 'right';
+      ctx.fillText(opts.rightPill || '', W - 56, 304);
+
+      return snapshotCanvas;
+    }
+
+    function buildCommitSnapshot(stateToSnap, mode, winnerId = null) {
+      const c1 = stateToSnap.chips[p1Id] ?? STARTING_CHIPS;
+      const c2 = stateToSnap.chips[p2Id] ?? STARTING_CHIPS;
+      const lastEntry = stateToSnap.history[stateToSnap.history.length - 1] || null;
+      const caughtCount = stateToSnap.history.filter((h) => h.caught).length;
+
+      let opts;
+      if (mode === 'completed') {
+        const winName = winnerId === 'draw' ? 'Draw' : getPlayerName(winnerId);
+        const winChips = winnerId === p1Id ? c1 : c2;
+        opts = {
+          bgStart: '#0d1915',
+          bgEnd: '#07090c',
+          accentColor: '#f59e0b',
+          title: 'Two Truths & a Wager',
+          badgeText: 'FINAL • 4/4',
+          promptText: winnerId === 'draw'
+            ? `Match Drawn — ${c1} to ${c2} Trust Chips`
+            : `${winName} Wins with ${winChips} Trust Chips`,
+          subText: `${caughtCount} of ${MAX_ROUNDS} bluffs caught`,
+          leftPill: `${p1Profile.displayName}: ${c1}`,
+          rightPill: `${p2Profile.displayName}: ${c2}`,
+        };
+      } else {
+        // Pending hand active: NEVER leak lieIndex or hint which card is false
+        const pending = stateToSnap.pending_hand;
+        const stName = pending?.storytellerName || getPlayerName(getStorytellerForRound(stateToSnap.round));
+        opts = {
+          bgStart: '#0d1915',
+          bgEnd: '#07090c',
+          accentColor: '#10b981',
+          title: 'Two Truths & a Wager',
+          badgeText: `ROUND ${stateToSnap.round}/${MAX_ROUNDS}`,
+          promptText: `${stName} dealt 3 statements. Spot the lie & place your wager.`,
+          subText: lastEntry
+            ? `R${lastEntry.round}: ${lastEntry.caught ? 'Bluff Caught' : 'Fooled'} (${lastEntry.wager} chips)`
+            : '100 Trust Chips each',
+          leftPill: `${p1Profile.displayName}: ${c1}`,
+          rightPill: `${p2Profile.displayName}: ${c2}`,
+        };
+      }
+
+      if (SharedSnapshotRenderer && typeof SharedSnapshotRenderer.renderSnapshot === 'function') {
+        try {
+          return SharedSnapshotRenderer.renderSnapshot(opts);
+        } catch {
+          return drawFallbackSnapshot(opts);
+        }
+      }
+      return drawFallbackSnapshot(opts);
+    }
+
+    // -----------------------------------------------------------------
+    // Render Views
+    // -----------------------------------------------------------------
+    function diceSvg() {
+      return `
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="4"/>
+          <circle cx="8.5" cy="8.5" r="1" fill="currentColor"/>
+          <circle cx="15.5" cy="8.5" r="1" fill="currentColor"/>
+          <circle cx="12" cy="12" r="1" fill="currentColor"/>
+          <circle cx="8.5" cy="15.5" r="1" fill="currentColor"/>
+          <circle cx="15.5" cy="15.5" r="1" fill="currentColor"/>
+        </svg>
+      `;
+    }
+
+    function renderUI() {
+      updateTopBar();
+
+      // 1. Round Reveal (active after Detective wagers, or during opponent replay)
+      if (roundReveal) {
+        renderRevealView();
+        return;
+      }
+
+      // 2. Match Complete -> Final Chip Standings & Bluff Archive
+      const matchDone = showingStandings || gameState.history.length >= MAX_ROUNDS || GameBridge.state.status === 'completed';
+      if (matchDone) {
+        renderStandingsView();
+        return;
+      }
+
+      // 3. Waiting on remote opponent
+      if (!isMyTurnNow()) {
+        renderWaitingView();
+        return;
+      }
+
+      // 4. Detective View (pending_hand is on the table)
+      if (gameState.pending_hand) {
+        renderDetectiveView();
+        return;
+      }
+
+      // 5. Storyteller View (craft 3 statements + mark 1 secret Lie)
+      renderStorytellerView();
+    }
+
+    // -----------------------------------------------------------------
+    // Phase 1: Storyteller View
+    // -----------------------------------------------------------------
+    function renderStorytellerView() {
+      const storytellerId = GameBridge.state.turnUserId || getStorytellerForRound(gameState.round);
+      const storytellerName = getPlayerName(storytellerId);
+      const headerText = isSoloMode() ? `${storytellerName}'s Hand` : 'Craft Your Hand';
+
+      const cardsHtml = [0, 1, 2].map((idx) => {
+        const val = draftStatements[idx] || '';
+        const isLie = draftLieIndex === idx;
+        const hasLie = draftLieIndex !== null;
+        const cardCls = isLie ? 'is-lie' : hasLie ? 'is-truth' : '';
+        const toggleCls = isLie ? 'active-lie' : hasLie ? 'active-truth' : '';
+        const toggleText = isLie ? 'Lie' : hasLie ? 'Truth' : 'Mark as Lie';
+
+        return `
+          <div class="st-card ${cardCls}" data-card="${idx}">
+            <div class="st-card-head">
+              <div class="st-card-left">
+                <span class="card-num tabular">#${idx + 1}</span>
+                <span class="char-count tabular" id="char-count-${idx}">${val.length}/90</span>
+              </div>
+              <div class="st-card-controls">
+                <button type="button" class="idea-btn" data-idea="${idx}">
+                  ${diceSvg()}
+                  <span>Idea</span>
+                </button>
+                <button type="button" class="lie-toggle ${toggleCls}" data-lie="${idx}">
+                  <span>${toggleText}</span>
+                </button>
+              </div>
+            </div>
+            <textarea
+              class="st-textarea"
+              id="st-input-${idx}"
+              data-input="${idx}"
+              rows="2"
+              maxlength="90"
+              placeholder="Statement #${idx + 1}"
+            >${escapeHtml(val)}</textarea>
+          </div>
+        `;
+      }).join('');
+
+      const ready = draftStatements.every((s) => s.trim().length > 0) && draftLieIndex !== null;
+
+      stageEl.innerHTML = `
+        <div class="role-bar">
+          <div class="role-title-group">
+            <span class="role-pill">Storyteller</span>
+            <h2 class="role-heading">${escapeHtml(headerText)}</h2>
+          </div>
+          <span class="status-chip tabular ${draftLieIndex !== null ? 'locked' : ''}" id="st-status-chip">
+            ${draftLieIndex !== null ? `Lie: #${draftLieIndex + 1}` : 'Pick 1 Lie'}
+          </span>
+        </div>
+
+        <div class="cards-stack">${cardsHtml}</div>
+
+        <button type="button" class="primary-btn" id="deal-hand-btn" ${ready ? '' : 'disabled'}>
+          <span>Deal Hand</span>
+        </button>
+      `;
+
+      const dealBtn = document.getElementById('deal-hand-btn');
+      const statusChip = document.getElementById('st-status-chip');
+
+      function updateStorytellerState() {
+        const allFilled = draftStatements.every((s) => s.trim().length > 0);
+        dealBtn.disabled = !(allFilled && draftLieIndex !== null);
+        statusChip.textContent = draftLieIndex !== null ? `Lie: #${draftLieIndex + 1}` : 'Pick 1 Lie';
+        statusChip.classList.toggle('locked', draftLieIndex !== null);
+      }
+
+      [0, 1, 2].forEach((idx) => {
+        const input = document.getElementById(`st-input-${idx}`);
+        const countEl = document.getElementById(`char-count-${idx}`);
+
+        input.addEventListener('input', () => {
+          const clean = input.value.replace(/[\r\n]+/g, ' ').slice(0, 90);
+          if (clean !== input.value) input.value = clean;
+          draftStatements[idx] = clean;
+          countEl.textContent = `${clean.length}/90`;
+          AudioAdapter.typewriter();
+          updateStorytellerState();
+        });
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (idx < 2) {
+              document.getElementById(`st-input-${idx + 1}`)?.focus();
+            } else {
+              input.blur();
+            }
+          }
+        });
+      });
+
+      stageEl.querySelectorAll('[data-idea]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-idea'));
+          let nextOffset = (ideaOffsets[idx] + 1) % IDEA_POOL.length;
+          // Avoid colliding with current text in the other two cards
+          const otherTexts = draftStatements.filter((_, j) => j !== idx);
+          for (let tries = 0; tries < IDEA_POOL.length; tries++) {
+            if (!otherTexts.includes(IDEA_POOL[nextOffset])) break;
+            nextOffset = (nextOffset + 1) % IDEA_POOL.length;
+          }
+          ideaOffsets[idx] = nextOffset;
+          const suggestion = IDEA_POOL[nextOffset].slice(0, 90);
+          draftStatements[idx] = suggestion;
+          const input = document.getElementById(`st-input-${idx}`);
+          const countEl = document.getElementById(`char-count-${idx}`);
+          if (input) input.value = suggestion;
+          if (countEl) countEl.textContent = `${suggestion.length}/90`;
+          AudioAdapter.typewriter();
+          updateStorytellerState();
+        });
+      });
+
+      stageEl.querySelectorAll('[data-lie]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-lie'));
+          draftLieIndex = idx;
+          AudioAdapter.flagLock();
+          [0, 1, 2].forEach((j) => {
+            const card = stageEl.querySelector(`.st-card[data-card="${j}"]`);
+            const toggle = stageEl.querySelector(`[data-lie="${j}"]`);
+            if (!card || !toggle) return;
+            card.classList.toggle('is-lie', j === idx);
+            card.classList.toggle('is-truth', j !== idx);
+            toggle.classList.toggle('active-lie', j === idx);
+            toggle.classList.toggle('active-truth', j !== idx);
+            toggle.querySelector('span').textContent = j === idx ? 'Lie' : 'Truth';
+          });
+          updateStorytellerState();
+        });
+      });
+
+      dealBtn.addEventListener('click', () => {
+        if (dealBtn.disabled) return;
+        const cleanStatements = draftStatements.map((s) => s.trim().slice(0, 90));
+        if (cleanStatements.some((s) => !s) || draftLieIndex === null) return;
+
+        const curStorytellerId = GameBridge.state.turnUserId || getStorytellerForRound(gameState.round);
+        const curStorytellerName = getPlayerName(curStorytellerId);
+        const detectiveId = getOtherPlayerId(curStorytellerId);
+
+        const prevResolved = gameState.history.length > 0
+          ? gameState.history[gameState.history.length - 1]
+          : null;
+
+        const nextState = {
+          round: gameState.round,
+          maxRounds: MAX_ROUNDS,
+          chips: { ...gameState.chips },
+          pending_hand: {
+            round: gameState.round,
+            storytellerId: curStorytellerId,
+            storytellerName: curStorytellerName,
+            statements: cleanStatements,
+            lieIndex: draftLieIndex
+          },
+          history: [...gameState.history]
+        };
+
+        // Reset local drafts
+        draftStatements = ['', '', ''];
+        draftLieIndex = null;
+        selectedGuessIndex = null;
+        activeReadComment = '';
+        activeWager = Math.min(MIN_WAGER, nextState.chips[detectiveId] ?? STARTING_CHIPS);
+
+        const snapCanvas = buildCommitSnapshot(nextState, 'pending');
+        AudioAdapter.flagLock();
+
+        GameBridge.commitTurn({
+          lastMove: {
+            type: prevResolved ? 'resolve_and_deal' : 'deal_hand',
+            round: nextState.round,
+            storytellerId: curStorytellerId,
+            resolvedRound: prevResolved
+          },
+          currentState: nextState,
+          nextTurnUserId: detectiveId,
+          status: 'active',
+          canvas: snapCanvas
+        });
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Phase 2: Detective View
+    // -----------------------------------------------------------------
+    function renderDetectiveView() {
+      const hand = gameState.pending_hand;
+      const detectiveId = getOtherPlayerId(hand.storytellerId);
+      const detectiveBalance = Math.max(MIN_WAGER, gameState.chips[detectiveId] ?? STARTING_CHIPS);
+      const minBet = Math.min(MIN_WAGER, detectiveBalance);
+
+      if (activeWager < minBet || activeWager > detectiveBalance) {
+        activeWager = minBet;
+      }
+
+      const cardsHtml = hand.statements.map((text, idx) => {
+        const isSelected = selectedGuessIndex === idx;
+        return `
+          <div class="flip-card ${isSelected ? 'selected' : ''}" data-pick="${idx}">
+            <div class="flip-card-inner">
+              <div class="flip-face flip-face-front">
+                <div class="card-face-head">
+                  <span class="card-num tabular">#${idx + 1}</span>
+                  <div class="card-face-badges">
+                    <span class="suspect-badge ${isSelected ? '' : 'hidden-el'}" data-suspect-badge="${idx}">Suspected Lie</span>
+                  </div>
+                </div>
+                <p class="statement-body">${escapeHtml(text)}</p>
+              </div>
+              <div class="flip-face flip-face-back"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      stageEl.innerHTML = `
+        <div class="role-bar">
+          <div class="role-title-group">
+            <span class="role-pill detective">Detective</span>
+            <h2 class="role-heading">${escapeHtml(hand.storytellerName)}'s 3 Statements</h2>
+          </div>
+          <span class="status-chip tabular">R${hand.round}/${MAX_ROUNDS}</span>
+        </div>
+
+        <div class="cards-stack">${cardsHtml}</div>
+
+        <div class="wager-dock">
+          <div class="wager-top">
+            <div class="wager-readout">
+              <span class="wager-label">Wager</span>
+              <span class="wager-value tabular" id="wager-value">${activeWager}</span>
+              <span class="wager-cap tabular">/ ${detectiveBalance}</span>
+            </div>
+            <button type="button" class="reset-wager-btn" id="reset-wager-btn" ${activeWager <= minBet ? 'disabled' : ''}>Reset</button>
+          </div>
+
+          <div class="chips-tray">
+            <button type="button" class="poker-chip chip-10" data-add-chip="10" data-clink="1" ${activeWager >= detectiveBalance ? 'disabled' : ''}>+10</button>
+            <button type="button" class="poker-chip chip-25" data-add-chip="25" data-clink="2" ${activeWager >= detectiveBalance ? 'disabled' : ''}>+25</button>
+            <button type="button" class="poker-chip chip-50" data-add-chip="50" data-clink="3" ${activeWager >= detectiveBalance ? 'disabled' : ''}>+50</button>
+            <button type="button" class="poker-chip chip-max" data-add-chip="max" data-clink="4" ${activeWager >= detectiveBalance ? 'disabled' : ''}>Max</button>
+          </div>
+
+          <input
+            type="text"
+            class="read-input"
+            id="read-comment-input"
+            maxlength="60"
+            placeholder="Add a read..."
+            value="${escapeHtml(activeReadComment)}"
+          />
+        </div>
+
+        <button type="button" class="primary-btn gold-cta tabular" id="lock-wager-btn" ${selectedGuessIndex !== null ? '' : 'disabled'}>
+          <span id="lock-wager-label">Wager ${activeWager} Chips</span>
+        </button>
+      `;
+
+      const wagerValueEl = document.getElementById('wager-value');
+      const resetBtn = document.getElementById('reset-wager-btn');
+      const lockBtn = document.getElementById('lock-wager-btn');
+      const lockLabel = document.getElementById('lock-wager-label');
+      const readInput = document.getElementById('read-comment-input');
+      const chipBtns = stageEl.querySelectorAll('[data-add-chip]');
+
+      function refreshWagerUI() {
+        wagerValueEl.textContent = String(activeWager);
+        lockLabel.textContent = `Wager ${activeWager} Chips`;
+        resetBtn.disabled = activeWager <= minBet;
+        const atCap = activeWager >= detectiveBalance;
+        chipBtns.forEach((b) => { b.disabled = atCap; });
+      }
+
+      stageEl.querySelectorAll('[data-pick]').forEach((card) => {
+        card.addEventListener('click', () => {
+          const idx = Number(card.getAttribute('data-pick'));
+          selectedGuessIndex = idx;
+          AudioAdapter.flagLock();
+          stageEl.querySelectorAll('[data-pick]').forEach((c) => {
+            const cIdx = Number(c.getAttribute('data-pick'));
+            c.classList.toggle('selected', cIdx === idx);
+            const badge = c.querySelector(`[data-suspect-badge="${cIdx}"]`);
+            if (badge) badge.classList.toggle('hidden-el', cIdx !== idx);
+          });
+          lockBtn.disabled = false;
+        });
+      });
+
+      chipBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-add-chip');
+          const clinkCount = Number(btn.getAttribute('data-clink')) || 1;
+          const prev = activeWager;
+          if (val === 'max') {
+            activeWager = detectiveBalance;
+          } else {
+            activeWager = Math.min(detectiveBalance, activeWager + Number(val));
+          }
+          if (activeWager !== prev) {
+            AudioAdapter.chipClink(clinkCount);
+            refreshWagerUI();
+          }
+        });
+      });
+
+      resetBtn.addEventListener('click', () => {
+        if (activeWager <= minBet) return;
+        activeWager = minBet;
+        AudioAdapter.chipClink(1);
+        refreshWagerUI();
+      });
+
+      readInput.addEventListener('input', () => {
+        activeReadComment = readInput.value.slice(0, 60);
+        AudioAdapter.typewriter();
+      });
+
+      lockBtn.addEventListener('click', () => {
+        if (selectedGuessIndex === null || lockBtn.disabled) return;
+        lockBtn.disabled = true;
+
+        const guessedIndex = selectedGuessIndex;
+        const wager = Math.max(minBet, Math.min(detectiveBalance, activeWager));
+        const comment = activeReadComment.trim().slice(0, 60);
+        const caught = guessedIndex === hand.lieIndex;
+
+        const stChips = gameState.chips[hand.storytellerId] ?? STARTING_CHIPS;
+        const dtChips = gameState.chips[detectiveId] ?? STARTING_CHIPS;
+        const newHistoryLen = gameState.history.length + 1;
+        const roundsRemain = newHistoryLen < MAX_ROUNDS;
+
+        let newStChips = stChips;
+        let newDtChips = dtChips;
+        let stDelta = 0;
+        let dtDelta = 0;
+
+        if (caught) {
+          dtDelta = wager;
+          newDtChips = dtChips + wager;
+          const rawLoss = Math.round(wager * 0.5);
+          const maxLoss = roundsRemain ? Math.max(0, stChips - MIN_WAGER) : stChips;
+          const actualLoss = Math.min(rawLoss, maxLoss);
+          stDelta = -actualLoss;
+          newStChips = stChips - actualLoss;
+        } else {
+          stDelta = wager;
+          newStChips = stChips + wager;
+          const maxLoss = roundsRemain ? Math.max(0, dtChips - MIN_WAGER) : dtChips;
+          const actualLoss = Math.min(wager, maxLoss);
+          dtDelta = -actualLoss;
+          newDtChips = dtChips - actualLoss;
+        }
+
+        const entry = {
+          round: hand.round,
+          storytellerId: hand.storytellerId,
+          storytellerName: hand.storytellerName,
+          detectiveId,
+          detectiveName: getPlayerName(detectiveId),
+          statements: [...hand.statements],
+          lieIndex: hand.lieIndex,
+          guessedIndex,
+          wager,
+          comment,
+          caught,
+          storytellerDelta: stDelta,
+          detectiveDelta: dtDelta
+        };
+
+        const updatedHistory = [...gameState.history, entry];
+        const nextChips = {
+          ...gameState.chips,
+          [hand.storytellerId]: newStChips,
+          [detectiveId]: newDtChips
+        };
+        const nextRound = Math.min(MAX_ROUNDS, newHistoryLen + 1);
+
+        gameState = {
+          round: nextRound,
+          maxRounds: MAX_ROUNDS,
+          chips: nextChips,
+          pending_hand: null,
+          history: updatedHistory
+        };
+
+        // Reset detective input state
+        selectedGuessIndex = null;
+        activeReadComment = '';
+
+        const isFinal = updatedHistory.length >= MAX_ROUNDS;
+        startRevealSequence(entry, { isFinal, isReplay: false });
+
+        if (isFinal) {
+          const c1 = nextChips[p1Id] ?? STARTING_CHIPS;
+          const c2 = nextChips[p2Id] ?? STARTING_CHIPS;
+          const winnerId = c1 > c2 ? p1Id : c2 > c1 ? p2Id : 'draw';
+          const snapCanvas = buildCommitSnapshot(gameState, 'completed', winnerId);
+          GameBridge.commitTurn({
+            lastMove: {
+              type: 'resolve_final',
+              round: entry.round,
+              resolvedRound: entry
+            },
+            currentState: gameState,
+            nextTurnUserId: detectiveId,
+            status: 'completed',
+            winnerId,
+            canvas: snapCanvas
+          });
+        }
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Simultaneous 3D Card-Flip Reveal
+    // -----------------------------------------------------------------
+    function startRevealSequence(entry, { isFinal = false, isReplay = false, onReplayDone = null } = {}) {
+      clearRevealTimers();
+      roundReveal = { entry, flipped: false, isFinal, isReplay, onReplayDone };
+      renderUI();
+
+      AudioAdapter.revealFlip();
+
+      revealFlipTimer = setTimeout(() => {
+        if (!roundReveal) return;
+        roundReveal.flipped = true;
+        stageEl.querySelectorAll('.flip-card').forEach((card, idx) => {
+          setTimeout(() => card.classList.add('flipped'), idx * 70);
+        });
+
+        setTimeout(() => {
+          if (entry.caught) {
+            AudioAdapter.syncChime();
+            AudioAdapter.chipClink(4);
+            spawnChipParticles();
+          } else {
+            AudioAdapter.redFlagBuzzer();
+            triggerTraumaShake();
+          }
+        }, 200);
+
+        if (isFinal && !isReplay) {
+          finalStandingsTimer = setTimeout(() => {
+            roundReveal = null;
+            showingStandings = true;
+            renderUI();
+          }, 2200);
+        }
+      }, 90);
+    }
+
+    function clearRevealTimers() {
+      if (revealFlipTimer) {
+        clearTimeout(revealFlipTimer);
+        revealFlipTimer = null;
+      }
+      if (finalStandingsTimer) {
+        clearTimeout(finalStandingsTimer);
+        finalStandingsTimer = null;
+      }
+    }
+
+    function renderRevealView() {
+      const { entry, flipped, isFinal, isReplay, onReplayDone } = roundReveal;
+      const dtDeltaStr = entry.detectiveDelta >= 0 ? `+${entry.detectiveDelta}` : `${entry.detectiveDelta}`;
+      const stDeltaStr = entry.storytellerDelta >= 0 ? `+${entry.storytellerDelta}` : `${entry.storytellerDelta}`;
+
+      const cardsHtml = (entry.statements || []).map((text, idx) => {
+        const isLie = idx === entry.lieIndex;
+        const isPick = idx === entry.guessedIndex;
+        const verdictCls = isLie ? 'lie' : 'truth';
+        const verdictLabel = isLie ? 'LIE' : 'TRUTH';
+        const backCls = isLie ? 'reveal-lie' : 'reveal-truth';
+
+        return `
+          <div class="flip-card locked ${flipped ? 'flipped' : ''}">
+            <div class="flip-card-inner">
+              <div class="flip-face flip-face-front">
+                <div class="card-face-head">
+                  <span class="card-num tabular">#${idx + 1}</span>
+                  ${isPick ? '<span class="pick-badge">Your Pick</span>' : ''}
+                </div>
+                <p class="statement-body">${escapeHtml(text)}</p>
+              </div>
+              <div class="flip-face flip-face-back ${backCls}">
+                <div class="card-face-head">
+                  <span class="card-num tabular">#${idx + 1}</span>
+                  <div class="card-face-badges">
+                    ${isPick ? '<span class="pick-badge">Pick</span>' : ''}
+                    <span class="verdict-badge ${verdictCls}">${verdictLabel}</span>
+                  </div>
+                </div>
+                <p class="statement-body">${escapeHtml(text)}</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      let ctaHtml = '';
+      if (isReplay) {
+        ctaHtml = `
+          <button type="button" class="primary-btn" id="reveal-next-btn">
+            <span>Continue</span>
+            <span class="btn-arrow">&rarr;</span>
+          </button>
+        `;
+      } else if (isFinal) {
+        ctaHtml = `
+          <button type="button" class="primary-btn gold-cta" id="reveal-next-btn">
+            <span>Final Standings</span>
+            <span class="btn-arrow">&rarr;</span>
+          </button>
+        `;
+      } else {
+        const nextRoundNum = entry.round + 1;
+        ctaHtml = `
+          <button type="button" class="primary-btn" id="reveal-next-btn">
+            <span>Deal Round ${nextRoundNum}</span>
+            <span class="btn-arrow">&rarr;</span>
+          </button>
+        `;
+      }
+
+      stageEl.innerHTML = `
+        <div class="role-bar">
+          <div class="role-title-group">
+            ${isReplay ? '<span class="replay-pill">Replay</span>' : '<span class="role-pill detective">Reveal</span>'}
+            <h2 class="role-heading">${escapeHtml(entry.storytellerName)}'s Hand</h2>
+          </div>
+          <span class="status-chip tabular">R${entry.round}/${MAX_ROUNDS}</span>
+        </div>
+
+        <div class="cards-stack">${cardsHtml}</div>
+
+        <div class="outcome-banner ${entry.caught ? 'caught' : 'fooled'}">
+          <div class="outcome-head">
+            <span class="outcome-title">${entry.caught ? 'BLUFF CAUGHT' : 'FOOLED YOU'}</span>
+            <div class="outcome-deltas tabular">
+              <span class="delta-pill ${entry.detectiveDelta >= 0 ? 'win' : 'loss'}">${escapeHtml(entry.detectiveName)} ${dtDeltaStr}</span>
+              <span class="delta-pill ${entry.storytellerDelta >= 0 ? 'win' : 'loss'}">${escapeHtml(entry.storytellerName)} ${stDeltaStr}</span>
+            </div>
+          </div>
+          ${entry.comment ? `<p class="outcome-comment">"${escapeHtml(entry.comment)}"</p>` : ''}
+        </div>
+
+        ${ctaHtml}
+      `;
+
+      const nextBtn = document.getElementById('reveal-next-btn');
+      nextBtn.addEventListener('click', () => {
+        clearRevealTimers();
+        if (isReplay) {
+          roundReveal = null;
+          if (typeof onReplayDone === 'function') onReplayDone();
+          return;
+        }
+        if (isFinal) {
+          roundReveal = null;
+          showingStandings = true;
+          renderUI();
+          return;
+        }
+        // Detective steps up as the new Storyteller for Round N+1
+        roundReveal = null;
+        activeWager = MIN_WAGER;
+        // Ensure GameBridge.state.turnUserId reflects the new Storyteller
+        const newStoryteller = entry.detectiveId;
+        GameBridge.turnUserId = newStoryteller;
+        GameBridge.state.turnUserId = newStoryteller;
+        renderUI();
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Waiting View (2-Player Async)
+    // -----------------------------------------------------------------
+    function renderWaitingView() {
+      const pending = gameState.pending_hand;
+      const waitingOnId = getActiveActorId();
+      const waitingOnName = getPlayerName(waitingOnId);
+
+      if (pending && pending.storytellerId === GameBridge.state.myUserId) {
+        const previewItems = pending.statements.map((text, idx) => {
+          const isLie = idx === pending.lieIndex;
+          return `
+            <div class="wait-preview-item">
+              <span><strong class="tabular">#${idx + 1}</strong> ${escapeHtml(text)}</span>
+              <span class="mini-tag ${isLie ? 'lie' : ''}" style="${isLie ? '' : 'background:var(--emerald-soft);color:var(--emerald-bright);'}">
+                ${isLie ? 'Lie' : 'Truth'}
+              </span>
+            </div>
+          `;
+        }).join('');
+
+        stageEl.innerHTML = `
+          <div class="role-bar">
+            <div class="role-title-group">
+              <span class="role-pill">Dealt</span>
+              <h2 class="role-heading">Waiting for ${escapeHtml(waitingOnName)}</h2>
+            </div>
+            <span class="status-chip tabular">R${pending.round}/${MAX_ROUNDS}</span>
+          </div>
+          <div class="wait-card">
+            <div class="wait-row">
+              <span class="wait-title">Your Statements</span>
+              <span class="status-chip">Locked</span>
+            </div>
+            <div class="wait-preview-list">${previewItems}</div>
+          </div>
+        `;
+        return;
+      }
+
+      stageEl.innerHTML = `
+        <div class="role-bar">
+          <div class="role-title-group">
+            <span class="role-pill detective">Turn</span>
+            <h2 class="role-heading">Waiting for ${escapeHtml(waitingOnName)}</h2>
+          </div>
+          <span class="status-chip tabular">R${gameState.round}/${MAX_ROUNDS}</span>
+        </div>
+        <div class="wait-card">
+          <span class="wait-title">${escapeHtml(waitingOnName)} is crafting Round ${gameState.round}.</span>
+        </div>
+      `;
+    }
+
+    // -----------------------------------------------------------------
+    // Final Chip Standings & Bluff Archive View
+    // -----------------------------------------------------------------
+    function renderStandingsView() {
+      const c1 = gameState.chips[p1Id] ?? STARTING_CHIPS;
+      const c2 = gameState.chips[p2Id] ?? STARTING_CHIPS;
+      const isDraw = c1 === c2;
+      const winnerId = isDraw ? 'draw' : (c1 > c2 ? p1Id : p2Id);
+      const headline = isDraw ? 'Match Drawn' : `${getPlayerName(winnerId)} Wins`;
+      const caughtCount = gameState.history.filter((h) => h.caught).length;
+
+      const archiveHtml = gameState.history.map(buildArchiveItemHtml).join('');
+
+      stageEl.innerHTML = `
+        <div class="standings-hero">
+          <div class="standings-head">
+            <h2 class="standings-title">${escapeHtml(headline)}</h2>
+            <span class="standings-sub tabular">${caughtCount}/${MAX_ROUNDS} Bluffs Caught</span>
+          </div>
+          <div class="standings-duo">
+            <div class="standing-player ${winnerId === p1Id ? 'winner' : ''}">
+              <span class="standing-p-name">${escapeHtml(p1Profile.displayName)}</span>
+              <span class="standing-p-chips tabular">${c1}</span>
+            </div>
+            <div class="standing-player ${winnerId === p2Id ? 'winner' : ''}">
+              <span class="standing-p-name">${escapeHtml(p2Profile.displayName)}</span>
+              <span class="standing-p-chips tabular">${c2}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="archive-list">${archiveHtml}</div>
+      `;
+    }
+
+    // -----------------------------------------------------------------
+    // GameBridge 4-Step Replay Integration
+    // -----------------------------------------------------------------
+    GameBridge.init({
+      onInit(state) {
+        syncSoundIcons();
+        extractPlayers(state);
+        gameState = normalizeState(state.currentState);
+        prevP1Chips = gameState.chips[p1Id] ?? STARTING_CHIPS;
+        prevP2Chips = gameState.chips[p2Id] ?? STARTING_CHIPS;
+        showingStandings = gameState.history.length >= MAX_ROUNDS || state.status === 'completed';
+        roundReveal = null;
+        renderUI();
+      },
+
+      onRenderState(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        if (!roundReveal) {
+          showingStandings = gameState.history.length >= MAX_ROUNDS || state?.status === 'completed';
+          renderUI();
+        } else {
+          updateTopBar();
+        }
+      },
+
+      async onAnimateMove(lastMove, previousState, currentState, state) {
+        if (state) extractPlayers(state);
+        const resolved = lastMove?.resolvedRound;
+        if (!resolved) return;
+
+        // Show previous chip totals first, then update to new totals during reveal
+        const prevNormalized = normalizeState(previousState);
+        const nextNormalized = normalizeState(currentState);
+        gameState = prevNormalized;
+        updateTopBar();
+
+        await new Promise((resolve) => {
+          let finished = false;
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(autoTimer);
+            resolve();
+          };
+          const autoTimer = setTimeout(() => {
+            clearRevealTimers();
+            roundReveal = null;
+            finish();
+          }, 3100);
+
+          startRevealSequence(resolved, {
+            isFinal: nextNormalized.history.length >= MAX_ROUNDS,
+            isReplay: true,
+            onReplayDone: finish
+          });
+
+          // Animate chip banks to resolved round's new balances
+          setTimeout(() => {
+            gameState = nextNormalized;
+            updateTopBar();
+          }, 450);
+        });
+      },
+
+      onUnlockControls(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        roundReveal = null;
+        showingStandings = gameState.history.length >= MAX_ROUNDS || state?.status === 'completed';
+        selectedGuessIndex = null;
+        activeReadComment = '';
+        const detectiveId = gameState.pending_hand
+          ? getOtherPlayerId(gameState.pending_hand.storytellerId)
+          : (state?.turnUserId || p1Id);
+        activeWager = Math.min(MIN_WAGER, gameState.chips[detectiveId] ?? STARTING_CHIPS);
+        renderUI();
+      },
+
+      onSpectateMode(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        roundReveal = null;
+        showingStandings = gameState.history.length >= MAX_ROUNDS || state?.status === 'completed';
+        renderUI();
+      }
+    });
+
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'SET_PASS_AND_PLAY') {
+        const enabled = e.data.payload?.enabled !== undefined ? Boolean(e.data.payload.enabled) : true;
+        GameBridge.state.isSolo = enabled;
+        if (enabled && GameBridge.state.status === 'active') {
+          GameBridge.state.myUserId = GameBridge.state.turnUserId || GameBridge.state.players[0];
+          GameBridge.isLocked = false;
+          renderUI();
+        }
+      }
+    });
+  </script>
+</body>
+</html>

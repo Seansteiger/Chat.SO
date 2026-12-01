@@ -1,0 +1,2255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Plot Twist</title>
+  <script>
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+    }
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-base: #0c0b0e;
+      --bg-elevated: #141218;
+      --bg-card: #18161d;
+      --bg-card-alt: #131117;
+      --bg-input: #0f0e13;
+
+      --hairline: rgba(244, 239, 230, 0.085);
+      --hairline-strong: rgba(244, 239, 230, 0.16);
+
+      --ink-primary: #f4efe6;
+      --ink-secondary: #a8a29e;
+      --ink-muted: #78716c;
+
+      --crimson: #e11d48;
+      --crimson-bright: #fb7185;
+      --crimson-soft: rgba(225, 29, 72, 0.13);
+      --crimson-border: rgba(225, 29, 72, 0.34);
+
+      --amber: #d97706;
+      --amber-bright: #fbbf24;
+      --amber-soft: rgba(217, 119, 6, 0.14);
+      --amber-border: rgba(245, 158, 11, 0.34);
+
+      --slate-ink: #38bdf8;
+      --slate-ink-soft: rgba(56, 189, 248, 0.12);
+      --slate-ink-border: rgba(56, 189, 248, 0.32);
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman", serif;
+      --font-mono: ui-monospace, "SF Mono", "Courier New", Menlo, Consolas, monospace;
+
+      --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-press: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 50% 0%, #17141d 0%, var(--bg-base) 70%);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      touch-action: manipulation;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden-el {
+      display: none !important;
+    }
+
+    .is-embedded #sound-btn {
+      display: none !important;
+    }
+
+    /* App Shell */
+    #app-shell {
+      width: 100%;
+      height: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)) 14px;
+      gap: 10px;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 34px;
+    }
+
+    .player-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      max-width: 34%;
+      transition: opacity 180ms var(--ease-press);
+    }
+
+    .player-chip.right {
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+
+    .player-chip.inactive {
+      opacity: 0.45;
+    }
+
+    .avatar {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex: 0 0 26px;
+      border: 1px solid var(--hairline-strong);
+      background: #1c1922;
+      color: var(--ink-primary);
+      position: relative;
+    }
+
+    .avatar.p1 {
+      color: var(--amber-bright);
+      border-color: var(--amber-border);
+    }
+
+    .avatar.p2 {
+      color: var(--slate-ink);
+      border-color: var(--slate-ink-border);
+    }
+
+    .player-chip.is-turn .avatar::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 999px;
+      border: 1.5px solid currentColor;
+      opacity: 0.7;
+      pointer-events: none;
+    }
+
+    .player-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: -0.01em;
+    }
+
+    .top-center {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    .act-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--hairline);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--ink-primary);
+      text-transform: uppercase;
+    }
+
+    .act-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--crimson);
+    }
+
+    .act-dot.done {
+      background: var(--amber-bright);
+    }
+
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid var(--hairline);
+      background: var(--bg-elevated);
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 150ms var(--ease-press), background-color 150ms ease, color 150ms ease;
+    }
+
+    .icon-btn:hover {
+      color: var(--ink-primary);
+      background: #1d1a24;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    /* Opening Hook Banner (Editorial Script Header) */
+    .hook-banner {
+      flex: 0 0 auto;
+      background: linear-gradient(180deg, #191620 0%, #131118 100%);
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .hook-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hook-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .genre-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--crimson-soft);
+      border: 1px solid var(--crimson-border);
+      color: var(--crimson-bright);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .scene-code {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .hook-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    .mini-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--ink-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 150ms var(--ease-press), background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+
+    .mini-btn:hover {
+      color: var(--ink-primary);
+      border-color: var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .mini-btn:active {
+      transform: scale(0.97);
+    }
+
+    .mini-btn.active {
+      color: var(--amber-bright);
+      border-color: var(--amber-border);
+      background: var(--amber-soft);
+    }
+
+    .hook-text {
+      font-family: var(--font-serif);
+      font-size: 14.5px;
+      line-height: 1.45;
+      color: var(--ink-primary);
+      text-wrap: pretty;
+      letter-spacing: -0.005em;
+    }
+
+    .hook-cast-name {
+      color: var(--amber-bright);
+      font-weight: 600;
+    }
+
+    .hook-cast-name.p2 {
+      color: var(--slate-ink);
+    }
+
+    /* Custom Hook Inline Editor */
+    .custom-hook-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .custom-hook-input {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--ink-primary);
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      line-height: 1.4;
+      resize: none;
+      outline: none;
+    }
+
+    .custom-hook-input:focus {
+      border-color: var(--amber-border);
+    }
+
+    .custom-hook-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .custom-hook-count {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .custom-hook-btns {
+      display: flex;
+      gap: 6px;
+    }
+
+    /* Script Folio Stream */
+    .folio-stream {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(244, 239, 230, 0.14) transparent;
+    }
+
+    .folio-stream::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .folio-stream::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .folio-stream::-webkit-scrollbar-thumb {
+      background: rgba(244, 239, 230, 0.14);
+      border-radius: 999px;
+    }
+
+    .act-card {
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.035);
+    }
+
+    .act-card.p1 {
+      border-left: 2px solid var(--amber);
+    }
+
+    .act-card.p2 {
+      border-left: 2px solid var(--slate-ink);
+    }
+
+    .act-card.act-enter {
+      animation: actSlideIn 200ms var(--ease-out-expo) both;
+    }
+
+    @keyframes actSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .act-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ink-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .ink-badge.p1 {
+      color: var(--amber-bright);
+    }
+
+    .ink-badge.p2 {
+      color: var(--slate-ink);
+    }
+
+    .ink-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+
+    .act-card-body {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.52;
+      color: var(--ink-primary);
+      text-wrap: pretty;
+      word-break: break-word;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    /* Empty Folio Cue (Act I start) */
+    .folio-cue {
+      border: 1px dashed var(--hairline);
+      border-radius: 14px;
+      padding: 16px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.04em;
+    }
+
+    .folio-cue-acts {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .cue-pip {
+      width: 16px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(244, 239, 230, 0.1);
+    }
+
+    .cue-pip.active {
+      background: var(--crimson);
+    }
+
+    .cue-pip.done {
+      background: var(--amber);
+    }
+
+    /* Waiting Banner */
+    .waiting-bar {
+      flex: 0 0 auto;
+      background: var(--bg-elevated);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .waiting-text {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      letter-spacing: 0.02em;
+    }
+
+    .waiting-act {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--amber-bright);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    /* Composer Dock */
+    .composer-dock {
+      flex: 0 0 auto;
+      background: linear-gradient(180deg, #17151d 0%, #121016 100%);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 18px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .composer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+    }
+
+    .composer-act-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+    }
+
+    .composer-author-tag {
+      color: var(--amber-bright);
+      font-weight: 600;
+    }
+
+    .composer-author-tag.p2 {
+      color: var(--slate-ink);
+    }
+
+    .composer-counters {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .sentence-counter {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline);
+      color: var(--ink-secondary);
+      transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .sentence-counter.valid {
+      color: #34d399;
+      border-color: rgba(16, 185, 129, 0.32);
+      background: rgba(16, 185, 129, 0.1);
+    }
+
+    .sentence-counter.warn {
+      color: var(--crimson-bright);
+      border-color: var(--crimson-border);
+      background: var(--crimson-soft);
+    }
+
+    .char-counter {
+      color: var(--ink-muted);
+    }
+
+    .char-counter.near-limit {
+      color: var(--amber-bright);
+    }
+
+    .script-textarea {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 9px 11px;
+      color: var(--ink-primary);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.48;
+      resize: none;
+      outline: none;
+      min-height: 66px;
+      transition: border-color 150ms ease;
+    }
+
+    .script-textarea::placeholder {
+      color: var(--ink-muted);
+    }
+
+    .script-textarea:focus {
+      border-color: var(--hairline-strong);
+    }
+
+    .script-textarea.over-sentences {
+      border-color: var(--crimson-border);
+    }
+
+    /* Twist Inspiration Chips Row */
+    .twist-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+
+    .twist-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .twist-chip {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--hairline);
+      color: var(--ink-secondary);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 150ms var(--ease-press), background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+
+    .twist-chip:hover {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: var(--hairline-strong);
+      color: var(--ink-primary);
+    }
+
+    .twist-chip:active {
+      transform: scale(0.97);
+    }
+
+    /* Primary Publish Button */
+    .publish-btn {
+      width: 100%;
+      height: 42px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: linear-gradient(180deg, #f4efe6 0%, #e4ddd1 100%);
+      color: #0c0b0e;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 150ms var(--ease-press), opacity 150ms ease, filter 150ms ease;
+    }
+
+    .publish-btn.finale-mode {
+      background: linear-gradient(180deg, #e11d48 0%, #be123c 100%);
+      color: #fff7ed;
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+
+    .publish-btn:hover:not(:disabled) {
+      filter: brightness(1.04);
+    }
+
+    .publish-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .publish-btn:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+
+    /* Act VI Complete Screenplay Keepsake & FIN Clapperboard Stamp */
+    .keepsake-header {
+      background: linear-gradient(180deg, #1d151b 0%, #131117 100%);
+      border: 1px solid var(--amber-border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: inset 0 1px 0 0 rgba(251, 191, 36, 0.16);
+    }
+
+    .clapper-stripes {
+      height: 8px;
+      margin: -14px -14px 2px -14px;
+      background: repeating-linear-gradient(
+        -55deg,
+        #f4efe6 0px,
+        #f4efe6 10px,
+        #141218 10px,
+        #141218 20px
+      );
+      opacity: 0.85;
+    }
+
+    .keepsake-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .keepsake-titles {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .keepsake-kicker {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--amber-bright);
+    }
+
+    .keepsake-movie-title {
+      font-family: var(--font-serif);
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.18;
+      color: var(--ink-primary);
+      text-wrap: balance;
+      letter-spacing: -0.015em;
+    }
+
+    .keepsake-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-secondary);
+    }
+
+    .rating-box {
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--hairline-strong);
+      color: var(--ink-primary);
+      font-weight: 700;
+    }
+
+    /* Dramatic Crimson/Gold FIN / THE END Stamp */
+    .fin-stamp {
+      flex: 0 0 auto;
+      padding: 6px 10px;
+      border: 2px solid var(--crimson);
+      border-radius: 6px;
+      background: rgba(225, 29, 72, 0.14);
+      color: var(--amber-bright);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-align: center;
+      line-height: 1.15;
+      transform: rotate(-6deg);
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.3);
+    }
+
+    .fin-stamp.animate-slam {
+      animation: finStampSlam 420ms var(--ease-out-expo) both;
+    }
+
+    @keyframes finStampSlam {
+      0% {
+        opacity: 0;
+        transform: rotate(-14deg) scale(1.65);
+      }
+      70% {
+        opacity: 1;
+        transform: rotate(-5deg) scale(0.95);
+      }
+      100% {
+        opacity: 1;
+        transform: rotate(-6deg) scale(1);
+      }
+    }
+
+    .keepsake-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 4px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .keepsake-cast {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="player-chip" id="p1-chip">
+        <div class="avatar p1" id="p1-avatar">P1</div>
+        <span class="player-name" id="p1-name">Player 1</span>
+      </div>
+
+      <div class="top-center">
+        <div class="act-pill tabular" id="act-pill">
+          <span class="act-dot" id="act-dot"></span>
+          <span id="act-pill-text">ACT I / VI</span>
+        </div>
+        <button type="button" class="icon-btn" id="sound-btn" aria-label="Toggle Sound">
+          <svg id="sound-on-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="sound-off-icon" class="hidden-el" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="player-chip right" id="p2-chip">
+        <div class="avatar p2" id="p2-avatar">P2</div>
+        <span class="player-name" id="p2-name">Player 2</span>
+      </div>
+    </header>
+
+    <!-- Opening Hook Banner -->
+    <section class="hook-banner" id="hook-banner"></section>
+
+    <!-- Script Folio Stream -->
+    <main class="folio-stream" id="folio-stream"></main>
+
+    <!-- Composer / Waiting Dock -->
+    <footer id="bottom-dock"></footer>
+  </div>
+
+  <script type="module">
+    import { GameBridge } from '../shared/GameBridge.js?v=15';
+    import { SoundFX } from '../shared/SoundFX.js?v=15';
+
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+    }
+
+    let SharedSnapshotRenderer = null;
+    import('../shared/SnapshotRenderer.js?v=15')
+      .then((mod) => {
+        SharedSnapshotRenderer = mod?.SnapshotRenderer || mod?.default || null;
+      })
+      .catch(() => {
+        SharedSnapshotRenderer = null;
+      });
+
+    // -----------------------------------------------------------------
+    // 34-Hook Cinema Script Pool
+    // -----------------------------------------------------------------
+    const HOOK_POOL = [
+      {
+        id: 'hook_01',
+        genre: 'After Hours',
+        text: '{p1} and {p2} accidentally got locked inside an aquarium 10 minutes after closing.',
+        twistPrompts: [
+          'The shark tank glass suddenly begins to hum.',
+          'A janitor walks past whistling, completely oblivious.',
+          'The emergency exit opens into a penguin tunnel.',
+          'A voice on the intercom asks who is still inside.'
+        ]
+      },
+      {
+        id: 'hook_02',
+        genre: 'VIP Crash',
+        text: 'The driver took a wrong turn and dropped {p1} and {p2} outside a black-tie gala where everyone thought we were VIPs.',
+        twistPrompts: [
+          'Someone hands us two microphones for a toast.',
+          'A photographer insists on our names for the press wall.',
+          'The host whispers that the secret bidder just arrived.',
+          'We spot our actual Uber circling the roundabout.'
+        ]
+      },
+      {
+        id: 'hook_03',
+        genre: 'Heist',
+        text: '{p1} and {p2} found an unmarked envelope on the coffee shop table containing R10,000 and a brass locker key.',
+        twistPrompts: [
+          'A timer printed inside the envelope hits 12 minutes.',
+          'The barista slides over a receipt with locker #42 circled.',
+          'Two sunglasses-wearing strangers step through the door.',
+          'The brass key has a matching tag from Central Station.'
+        ]
+      },
+      {
+        id: 'hook_04',
+        genre: 'Campus Mystery',
+        text: 'Midway through a boring Tuesday lecture, the loudspeaker crackled and called {p1} and {p2} to the roof.',
+        twistPrompts: [
+          'The stairwell door locks automatically behind us.',
+          'A silver briefcase sits next to the water tower.',
+          'Our professor is already waiting there with binoculars.',
+          'A helicopter spotlight sweeps across the quad.'
+        ]
+      },
+      {
+        id: 'hook_05',
+        genre: 'Chaos',
+        text: 'Our Uber stop for quick snacks somehow turned into {p1} and {p2} riding inside a high-speed convoy of diplomat SUVs.',
+        twistPrompts: [
+          'The driver hands us a velvet box and says do not drop it.',
+          'Every traffic light ahead flips green on cue.',
+          'A walkie-talkie on the dash asks for our codename.',
+          'We realize we still have unpaid chips in our pockets.'
+        ]
+      },
+      {
+        id: 'hook_06',
+        genre: 'After Hours',
+        text: 'At 1:40 AM, {p1} and {p2} discovered the mall escalator going down into a floor that does not exist on the map.',
+        twistPrompts: [
+          'Neon diner signs flicker on as we step off.',
+          'A vintage arcade machine starts printing tickets by itself.',
+          'The security guard below salutes and asks for our badge.',
+          'Our phone clocks freeze at exactly 01:40.'
+        ]
+      },
+      {
+        id: 'hook_07',
+        genre: 'Heist',
+        text: '{p1} and {p2} accidentally swapped identical carry-on bags at baggage claim and found a tuxedo and three passports inside.',
+        twistPrompts: [
+          'One passport has a sticky note: Gate 9, don’t be late.',
+          'A burner phone inside the lining starts vibrating.',
+          'The real owner spots us across the terminal.',
+          'Customs waves us straight into the express lane.'
+        ]
+      },
+      {
+        id: 'hook_08',
+        genre: 'VIP Crash',
+        text: 'While looking for the restroom, {p1} and {p2} walked through a velvet curtain onto a live awards show stage.',
+        twistPrompts: [
+          'The orchestra immediately plays us up to the podium.',
+          'An envelope with the winner’s card is shoved into our hands.',
+          'The teleprompter flashes: Stall for 30 seconds.',
+          'The real nominee waves frantically from row four.'
+        ]
+      },
+      {
+        id: 'hook_09',
+        genre: 'Campus Mystery',
+        text: '{p1} and {p2} pulled an old hardcover off the library basement shelf and triggered a bookcase sliding open.',
+        twistPrompts: [
+          'Warm dusty air rises from a spiral staircase.',
+          'A 1978 student ID sits centered on a mahogany desk.',
+          'Footsteps echo down the corridor behind us.',
+          'A chalkboard inside lists tonight’s exact date.'
+        ]
+      },
+      {
+        id: 'hook_10',
+        genre: 'Chaos',
+        text: '{p1} and {p2} adopted a stray cat for the weekend until it brought home a diamond watch in its collar.',
+        twistPrompts: [
+          'A knock hits the apartment door ten seconds later.',
+          'The watch chimes and projects a street address.',
+          'The cat sprints straight toward the fire escape.',
+          'A local news alert mentions a museum power outage.'
+        ]
+      },
+      {
+        id: 'hook_11',
+        genre: 'Road Trip',
+        text: 'Running low on fuel, {p1} and {p2} pulled into a desert diner where every patron froze and stared at our license plate.',
+        twistPrompts: [
+          'The waitress slips a folded map under our pancakes.',
+          'A payphone on the wall rings twice and stops.',
+          'Two dusty motorcycles pull up blocking our bumper.',
+          'The jukebox abruptly switches to a static broadcast.'
+        ]
+      },
+      {
+        id: 'hook_12',
+        genre: 'Heist',
+        text: '{p1} and {p2} got hired as caterers for a billionaire’s yacht party, right before the host vanished during a blackout.',
+        twistPrompts: [
+          'The yacht anchor quietly starts lifting on its own.',
+          'A wet footprint leads straight into the captain’s cabin.',
+          'Someone locks the dining room doors from outside.',
+          'Our tray holds the only working flashlight on board.'
+        ]
+      },
+      {
+        id: 'hook_13',
+        genre: 'After Hours',
+        text: 'The museum elevator stalled between floors, leaving {p1} and {p2} staring through the grate at a guard moving a painting.',
+        twistPrompts: [
+          'The guard rolls up the canvas and swaps it with a blank.',
+          'Our elevator lights flicker and drop one floor.',
+          'A walkie-talkie crackles: Clear out in ninety seconds.',
+          'The emergency alarm button is silently taped over.'
+        ]
+      },
+      {
+        id: 'hook_14',
+        genre: 'Chaos',
+        text: '{p1} and {p2} bought a cheap storage unit at auction and found a pristine red convertible with the engine still warm.',
+        twistPrompts: [
+          'A Polaroid on the dashboard shows us walking up.',
+          'The glovebox holds three keys and a ferry ticket.',
+          'A drone hovers outside the roll-up door.',
+          'The car radio tunes itself to a live police scanner.'
+        ]
+      },
+      {
+        id: 'hook_15',
+        genre: 'VIP Crash',
+        text: 'A misprinted wedding invite got {p1} and {p2} seated at the head table next to the bride’s notoriously suspicious uncle.',
+        twistPrompts: [
+          'He leans over and whispers: You two don’t look like cousins.',
+          'The best man passes us the ring box by mistake.',
+          'A waiter hands us a note: Leave before the cake.',
+          'The DJ announces a spotlight dance for our table.'
+        ]
+      },
+      {
+        id: 'hook_16',
+        genre: 'Campus Mystery',
+        text: 'During an overnight study session, {p1} and {p2} noticed every vending machine on campus started dispensing brass tokens instead of snacks.',
+        twistPrompts: [
+          'Each token has a tiny compass needle etched on the back.',
+          'A campus shuttle pulls up with all destination signs blank.',
+          'Another pair of students sprints past holding a jar of tokens.',
+          'The clocktower bell strikes thirteen times.'
+        ]
+      },
+      {
+        id: 'hook_17',
+        genre: 'Thriller',
+        text: '{p1} and {p2} checked into a boutique hotel and received a complimentary keycard for a penthouse we never booked.',
+        twistPrompts: [
+          'Half-eaten room service sits steaming on the balcony.',
+          'The concierge phones up asking if the package arrived.',
+          'Another keycard slides under the front door.',
+          'A safe behind the mirror is already blinking green.'
+        ]
+      },
+      {
+        id: 'hook_18',
+        genre: 'Chaos',
+        text: '{p1} and {p2} answered a flyer for easy movie extras and ended up driving the stunt car in an unscripted chase.',
+        twistPrompts: [
+          'The director yells through a megaphone: Don’t hit the fruit stand!',
+          'We realize the pursuing motorcycles aren’t part of the crew.',
+          'A prop suitcase in the back seat pops open.',
+          'The stunt coordinator cheers and tells us to double back.'
+        ]
+      },
+      {
+        id: 'hook_19',
+        genre: 'After Hours',
+        text: 'The botanical conservatory greenhouse locked at sunset, trapping {p1} and {p2} inside as a rare night-blooming orchid opened.',
+        twistPrompts: [
+          'Two men in raincoats enter with pruning shears and a crate.',
+          'The misting system turns on, hiding the main walkway.',
+          'A hidden maintenance hatch sits under the fern bed.',
+          'One of our phones connects to an unlabeled Wi-Fi: Orchid_Cam.'
+        ]
+      },
+      {
+        id: 'hook_20',
+        genre: 'Road Trip',
+        text: '{p1} and {p2} followed a handwritten detour sign and ended up at a drive-in theater playing footage of our own road trip.',
+        twistPrompts: [
+          'The projection booth window light flicks off.',
+          'Our car horn honks once on the movie screen before we touch it.',
+          'A teenager in a visor brings us two sodas and a cryptic note.',
+          'The exit gate chains shut just as the reel ends.'
+        ]
+      },
+      {
+        id: 'hook_21',
+        genre: 'Heist',
+        text: '{p1} and {p2} won a charity auction mystery box for R200, only to have a masked bidder offer us R50,000 for it in the alley.',
+        twistPrompts: [
+          'We crack the latch and see an antique brass astrolabe.',
+          'A black sedan blocks the far end of the alley.',
+          'The auctioneer runs out yelling that Box #7 was the wrong crate.',
+          'We spot a tiny tracking blink beneath the velvet lining.'
+        ]
+      },
+      {
+        id: 'hook_22',
+        genre: 'VIP Crash',
+        text: '{p1} and {p2} ducked into a quiet airport lounge to charge our phones and got ushered onto a private jet by mistake.',
+        twistPrompts: [
+          'The flight attendant asks if we want champagne before takeoff.',
+          'The cabin door seals with a heavy pneumatic hiss.',
+          'A folder on the seat reads: Geneva Summit — Final Draft.',
+          'The pilot greets us over the intercom using someone else’s names.'
+        ]
+      },
+      {
+        id: 'hook_23',
+        genre: 'Campus Mystery',
+        text: 'The campus radio station went dead during {p1} and {p2}’s midnight show, replaced by a looping Morse code broadcast from the basement.',
+        twistPrompts: [
+          'The signal meter spikes whenever someone opens the stairwell.',
+          'Listeners start texting the studio line with identical coordinates.',
+          'An old reel-to-reel tape machine in the booth spins backward.',
+          'The breaker panel reveals an extra unmarked switch.'
+        ]
+      },
+      {
+        id: 'hook_24',
+        genre: 'Thriller',
+        text: '{p1} and {p2} accidentally picked up the wrong dry-cleaning order and found a stage magician’s coat wired with secret compartments.',
+        twistPrompts: [
+          'A ticket for tonight’s midnight show falls out of the cuff.',
+          'Two gloved hands tap on the laundromat window.',
+          'A tiny brass key slides down the hidden sleeve.',
+          'The collar tag reads: Return before the vanishing act.'
+        ]
+      },
+      {
+        id: 'hook_25',
+        genre: 'Chaos',
+        text: '{p1} and {p2} volunteered to housesit a mansion for the weekend, unaware the owner left behind an escaped capuchin monkey and an angry swan.',
+        twistPrompts: [
+          'The monkey steals the master key and bolts up the chandelier.',
+          'A food delivery driver refuses to step past the fountain.',
+          'The security system enters lockdown with a cheerful chime.',
+          'A neighbor calls to say the mayor is dropping by in ten minutes.'
+        ]
+      },
+      {
+        id: 'hook_26',
+        genre: 'After Hours',
+        text: 'The last train skipped three stations and stopped in a tiled ghost platform where {p1} and {p2} were the only passengers aboard.',
+        twistPrompts: [
+          'The train doors slide open with a polite ding.',
+          'A folded newspaper on the bench is dated tomorrow.',
+          'The conductor walks down the aisle carrying a brass lantern.',
+          'A distant turnstile clicks as someone enters from the street.'
+        ]
+      },
+      {
+        id: 'hook_27',
+        genre: 'Heist',
+        text: '{p1} and {p2} discovered the vintage espresso machine we bought secondhand had a waterproof flash drive sealed inside the boiler.',
+        twistPrompts: [
+          'The seller texts us: Do not plug in the machine, I am outside.',
+          'When we plug the drive in, it asks for a two-word passphrase.',
+          'A coffee shop down the street suddenly shuts its blinds.',
+          'The drive’s folder name matches one of our birthdays.'
+        ]
+      },
+      {
+        id: 'hook_28',
+        genre: 'VIP Crash',
+        text: 'Trying to skip a long club line, {p1} and {p2} walked through a kitchen door straight into an underground high-stakes chef showdown.',
+        twistPrompts: [
+          'A timer buzzer sounds and two judges glare at our empty station.',
+          'A sous-chef ties aprons on us and shouts: Thirty minutes!',
+          'The secret ingredient unveiled under the cloche is instant ramen.',
+          'We spot a food critic scribbling furiously in the corner.'
+        ]
+      },
+      {
+        id: 'hook_29',
+        genre: 'Road Trip',
+        text: 'Our GPS routed {p1} and {p2} onto a coastal fog road where a lighthouse beam kept blinking our initials in rhythm.',
+        twistPrompts: [
+          'A vintage Land Rover flashes its hazards from the cliff overlook.',
+          'The radio cuts out and plays an old voicemail we never sent.',
+          'We find the lighthouse keeper’s door propped open with a rock.',
+          'A wooden rowboat sits tied to the pier with the motor running.'
+        ]
+      },
+      {
+        id: 'hook_30',
+        genre: 'Campus Mystery',
+        text: '{p1} and {p2} found a hidden floor plan inside an architecture studio model showing a sealed courtyard beneath the quad.',
+        twistPrompts: [
+          'A manhole cover near the oak tree matches the exact coordinates.',
+          'The dean’s assistant walks past and notices the blueprint in our hands.',
+          'Cool air blows upward through a drainage grate nearby.',
+          'An old brass padlock hangs half-open on the service gate.'
+        ]
+      },
+      {
+        id: 'hook_31',
+        genre: 'Thriller',
+        text: 'Someone AirDropped {p1} and {p2} a photo of ourselves sitting at the café, taken from across the street three seconds ago.',
+        twistPrompts: [
+          'A second photo arrives showing the empty table after we stand up.',
+          'The person in the corner booth closes their laptop and smiles.',
+          'Our coffee order arrives with a handwritten phone number on the lid.',
+          'We step outside and see two identical silver coupes idling.'
+        ]
+      },
+      {
+        id: 'hook_32',
+        genre: 'Chaos',
+        text: '{p1} and {p2} agreed to test-drive a neighbor’s quirky electric microcar until we realized the reverse gear only goes forward faster.',
+        twistPrompts: [
+          'A parade float crew waves us directly into their formation.',
+          'The dashboard screen flashes: Autopilot Destination Locked.',
+          'A traffic cop gives us a thumbs-up thinking we’re part of a stunt.',
+          'The sunroof pops open and launches a confetti cannon.'
+        ]
+      },
+      {
+        id: 'hook_33',
+        genre: 'After Hours',
+        text: 'At a 24-hour laundromat, {p1} and {p2} opened dryer #8 and found a soaking-wet deep-sea diver suit and a waterproof logbook.',
+        twistPrompts: [
+          'The dryer door slams shut behind us as the coin timer starts.',
+          'Saltwater drips onto a handwritten harbor map inside the logbook.',
+          'A pickup truck with fog lights parks right against the glass.',
+          'The diver’s helmet radio crackles with a faint ping.'
+        ]
+      },
+      {
+        id: 'hook_34',
+        genre: 'Heist',
+        text: '{p1} and {p2} were hired to return a priceless vinyl record to an eccentric collector, only to discover the sleeve holds a vault code.',
+        twistPrompts: [
+          'The collector’s mansion gates swing open before we even knock.',
+          'Playing the record backward reveals a whispered floor number.',
+          'Another courier pulls into the driveway holding an identical sleeve.',
+          'The fireplace mantel slides sideways when the needle drops.'
+        ]
+      }
+    ];
+
+    const CUSTOM_TWIST_PROMPTS = [
+      'A sudden blackout changes everyone’s plan.',
+      'An unexpected witness steps out of the shadows.',
+      'A countdown clock starts ticking nearby.',
+      'Someone reveals they knew about this all along.'
+    ];
+
+    const ROMAN_ACTS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+    const MAX_ACTS = 6;
+    const MAX_CHARS = 200;
+
+    // -----------------------------------------------------------------
+    // Player & State Helpers
+    // -----------------------------------------------------------------
+    let p1Id = 'local_player_1';
+    let p2Id = 'solo_player_2';
+    let p1Profile = { id: p1Id, displayName: 'Player 1' };
+    let p2Profile = { id: p2Id, displayName: 'Player 2' };
+
+    let gameState = createInitialState();
+    let draftText = '';
+    let isEditingCustomHook = false;
+    let customHookDraft = '';
+    let animatingActNumber = null;
+    let showFinaleSlam = false;
+    let lastTypeSoundMs = 0;
+
+    const p1ChipEl = document.getElementById('p1-chip');
+    const p2ChipEl = document.getElementById('p2-chip');
+    const p1AvatarEl = document.getElementById('p1-avatar');
+    const p2AvatarEl = document.getElementById('p2-avatar');
+    const p1NameEl = document.getElementById('p1-name');
+    const p2NameEl = document.getElementById('p2-name');
+    const actPillTextEl = document.getElementById('act-pill-text');
+    const actDotEl = document.getElementById('act-dot');
+    const soundBtnEl = document.getElementById('sound-btn');
+    const soundOnIconEl = document.getElementById('sound-on-icon');
+    const soundOffIconEl = document.getElementById('sound-off-icon');
+    const hookBannerEl = document.getElementById('hook-banner');
+    const folioStreamEl = document.getElementById('folio-stream');
+    const bottomDockEl = document.getElementById('bottom-dock');
+
+    function pickRandomHook(excludeId = null) {
+      const pool = excludeId && HOOK_POOL.length > 1
+        ? HOOK_POOL.filter((h) => h.id !== excludeId)
+        : HOOK_POOL;
+      const chosen = pool[Math.floor(Math.random() * pool.length)] || HOOK_POOL[0];
+      return { id: chosen.id, genre: chosen.genre, text: chosen.text };
+    }
+
+    function createInitialState() {
+      return {
+        act: 1,
+        maxActs: MAX_ACTS,
+        hook: pickRandomHook(),
+        entries: []
+      };
+    }
+
+    function normalizeState(raw) {
+      if (!raw || typeof raw !== 'object') {
+        return createInitialState();
+      }
+      const entries = Array.isArray(raw.entries)
+        ? raw.entries
+            .filter((e) => e && typeof e.text === 'string')
+            .slice(0, MAX_ACTS)
+            .map((e, idx) => ({
+              act: Number(e.act) || idx + 1,
+              authorId: String(e.authorId || (idx % 2 === 0 ? p1Id : p2Id)),
+              authorName: String(e.authorName || getPlayerName(idx % 2 === 0 ? p1Id : p2Id)),
+              text: String(e.text).slice(0, MAX_CHARS)
+            }))
+        : [];
+      const hook = raw.hook && typeof raw.hook === 'object' && raw.hook.text
+        ? {
+            id: String(raw.hook.id || 'custom'),
+            genre: String(raw.hook.genre || 'Original'),
+            text: String(raw.hook.text)
+          }
+        : (typeof gameState !== 'undefined' && gameState?.hook?.text ? gameState.hook : pickRandomHook());
+      return {
+        act: Math.min(MAX_ACTS, entries.length + 1),
+        maxActs: MAX_ACTS,
+        hook,
+        entries
+      };
+    }
+
+    function extractPlayers(bridgeState) {
+      const players = Array.isArray(bridgeState?.players) && bridgeState.players.length >= 2
+        ? bridgeState.players
+        : [bridgeState?.myUserId || 'local_player_1', 'solo_player_2'];
+      p1Id = players[0];
+      p2Id = players[1];
+
+      const profiles = Array.isArray(bridgeState?.playerProfiles) ? bridgeState.playerProfiles : [];
+      const prof1 = profiles.find((p) => p && p.id === p1Id);
+      const prof2 = profiles.find((p) => p && p.id === p2Id);
+
+      p1Profile = {
+        id: p1Id,
+        displayName: (prof1?.displayName || prof1?.username || 'Player 1').trim()
+      };
+      p2Profile = {
+        id: p2Id,
+        displayName: (prof2?.displayName || prof2?.username || 'Player 2').trim()
+      };
+    }
+
+    function getPlayerName(id) {
+      if (id === p1Id) return p1Profile.displayName;
+      if (id === p2Id) return p2Profile.displayName;
+      return 'Writer';
+    }
+
+    function getOtherPlayerId(id) {
+      return id === p1Id ? p2Id : p1Id;
+    }
+
+    function getInitials(name) {
+      const parts = String(name || 'P').trim().split(/\s+/);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+      }
+      return String(name || 'P').slice(0, 2).toUpperCase();
+    }
+
+    function isSoloMode() {
+      return Boolean(GameBridge.state.isSolo || GameBridge.passAndPlay);
+    }
+
+    function getActiveWriterId() {
+      if (GameBridge.state.turnUserId) return GameBridge.state.turnUserId;
+      return gameState.entries.length % 2 === 0 ? p1Id : p2Id;
+    }
+
+    function isMyTurnNow() {
+      if (GameBridge.state.status === 'completed' || gameState.entries.length >= MAX_ACTS) {
+        return false;
+      }
+      if (isSoloMode()) return true;
+      return GameBridge.state.myUserId === getActiveWriterId();
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function interpolateHookText(template) {
+      return String(template || '')
+        .replace(/\{p1\}/g, p1Profile.displayName)
+        .replace(/\{p2\}/g, p2Profile.displayName);
+    }
+
+    function renderInterpolatedHookHtml(template) {
+      const escaped = escapeHtml(template || '');
+      return escaped
+        .replace(/\{p1\}/g, `<span class="hook-cast-name p1">${escapeHtml(p1Profile.displayName)}</span>`)
+        .replace(/\{p2\}/g, `<span class="hook-cast-name p2">${escapeHtml(p2Profile.displayName)}</span>`);
+    }
+
+    function countSentences(text) {
+      const trimmed = String(text || '').trim();
+      if (!trimmed) return 0;
+      const parts = trimmed.split(/[.!?]+/).filter((part) => part.trim().length > 0);
+      return parts.length;
+    }
+
+    function getTwistPromptsForCurrentHook() {
+      const found = HOOK_POOL.find((h) => h.id === gameState.hook?.id);
+      return found ? found.twistPrompts : CUSTOM_TWIST_PROMPTS;
+    }
+
+    // -----------------------------------------------------------------
+    // Deterministic Finale Title & Rating Generator
+    // -----------------------------------------------------------------
+    function generateMovieMetadata(stateObj) {
+      const scriptText = [
+        interpolateHookText(stateObj.hook?.text || ''),
+        ...stateObj.entries.map((e) => e.text)
+      ].join(' ');
+
+      let hash = 2166136261;
+      for (let i = 0; i < scriptText.length; i++) {
+        hash ^= scriptText.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      const seed = Math.abs(hash >>> 0);
+
+      const stopWords = new Set([
+        'about', 'after', 'again', 'around', 'before', 'behind', 'being', 'could',
+        'every', 'first', 'found', 'inside', 'into', 'just', 'later', 'midnight',
+        'never', 'other', 'outside', 'quiet', 'really', 'right', 'should', 'since',
+        'still', 'suddenly', 'their', 'there', 'these', 'thing', 'think', 'those',
+        'three', 'through', 'under', 'until', 'where', 'which', 'while', 'would'
+      ]);
+
+      const rawWords = scriptText
+        .replace(/[^a-zA-Z0-9\s'-]/g, ' ')
+        .split(/\s+/)
+        .map((w) => w.trim())
+        .filter((w) => w.length >= 5 && !stopWords.has(w.toLowerCase()));
+
+      const uniqueWords = [];
+      for (const w of rawWords) {
+        const cap = w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+        if (!uniqueWords.includes(cap)) uniqueWords.push(cap);
+      }
+
+      const keyword = uniqueWords.length > 0
+        ? uniqueWords[seed % uniqueWords.length]
+        : 'Midnight';
+
+      const genreTitles = {
+        'After Hours': [`Last Call at ${keyword}`, `The ${keyword} Shift`, `After ${keyword}`],
+        'VIP Crash': [`Velvet ${keyword}`, `Guest List: ${keyword}`, `No Pass for ${keyword}`],
+        'Heist': [`The ${keyword} Job`, `Clean Break: ${keyword}`, `Lockbox ${keyword}`],
+        'Campus Mystery': [`Room 404: ${keyword}`, `The ${keyword} Syllabus`, `Quad After Dark`],
+        'Chaos': [`Exit Strategy: ${keyword}`, `Wrong Turn at ${keyword}`, `Zero Brakes`],
+        'Thriller': [`Blindspot: ${keyword}`, `Three Seconds to ${keyword}`, `The ${keyword} Signal`],
+        'Road Trip': [`Detour to ${keyword}`, `Mile 99: ${keyword}`, `Fogline ${keyword}`],
+        'Original': [`The ${keyword} Cut`, `Double Feature: ${keyword}`, `Script No. ${(seed % 89) + 10}`]
+      };
+
+      const candidates = genreTitles[stateObj.hook?.genre] || genreTitles['Original'];
+      const title = candidates[seed % candidates.length];
+
+      const ratings = [
+        'R • Unhinged',
+        'PG-13 • Twist Heavy',
+        'R • Certified Chaos',
+        'PG-13 • Sleeper Hit'
+      ];
+      const rating = ratings[(seed >>> 3) % ratings.length];
+      const runtime = 88 + (seed % 37);
+
+      return { title, rating, runtime };
+    }
+
+    // -----------------------------------------------------------------
+    // Sound Controls
+    // -----------------------------------------------------------------
+    function syncSoundIcons() {
+      const muted = Boolean(SoundFX.muted);
+      soundOnIconEl.classList.toggle('hidden-el', muted);
+      soundOffIconEl.classList.toggle('hidden-el', !muted);
+    }
+
+    soundBtnEl.addEventListener('click', () => {
+      SoundFX.toggleMute?.();
+      syncSoundIcons();
+    });
+
+    // -----------------------------------------------------------------
+    // 16:9 Chat Bubble Snapshot (SnapshotRenderer + 640x360 Fallback)
+    // -----------------------------------------------------------------
+    function wrapCanvasLines(ctx, text, maxWidth, maxLines = 3) {
+      if (!text) return [];
+      const words = String(text).trim().split(/\s+/);
+      const lines = [];
+      let current = '';
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i];
+        const next = current ? `${current} ${w}` : w;
+        if (ctx.measureText(next).width <= maxWidth) {
+          current = next;
+        } else {
+          if (current) lines.push(current);
+          current = w;
+          if (lines.length === maxLines) break;
+        }
+      }
+      if (current && lines.length < maxLines) lines.push(current);
+      return lines;
+    }
+
+    function drawFallbackSnapshot(opts) {
+      const W = 640;
+      const H = 360;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return canvas;
+
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, opts.bgStart || '#19141d');
+      bg.addColorStop(1, opts.bgEnd || '#0c0b0e');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(32, 26, W - 64, H - 52, 20);
+      ctx.fillStyle = '#141218';
+      ctx.fill();
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = opts.accentColor === '#f59e0b'
+        ? 'rgba(245, 158, 11, 0.45)'
+        : 'rgba(225, 29, 72, 0.45)';
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = opts.accentColor === '#f59e0b' ? '#fbbf24' : '#fb7185';
+      ctx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(opts.title || 'Plot Twist', 56, 62);
+
+      ctx.fillStyle = '#d4d4d8';
+      ctx.font = '700 12px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(opts.badgeText || '', W - 56, 62);
+
+      ctx.fillStyle = '#f4efe6';
+      ctx.font = '700 20px Georgia, serif';
+      ctx.textAlign = 'left';
+      const lines = wrapCanvasLines(ctx, opts.promptText || '', W - 112, 3);
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, 56, 134 + idx * 30);
+      });
+
+      if (opts.subText) {
+        ctx.fillStyle = '#a8a29e';
+        ctx.font = '600 13px ui-monospace, monospace';
+        ctx.fillText(opts.subText, 56, 250);
+      }
+
+      if (typeof opts.progressRatio === 'number') {
+        const barW = W - 112;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.beginPath();
+        ctx.roundRect(56, 296, barW, 8, 4);
+        ctx.fill();
+
+        ctx.fillStyle = opts.accentColor || '#e11d48';
+        ctx.beginPath();
+        ctx.roundRect(56, 296, Math.max(8, Math.round(barW * opts.progressRatio)), 8, 4);
+        ctx.fill();
+      } else if (opts.leftPill || opts.rightPill) {
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(opts.leftPill || '', 56, 300);
+        ctx.fillStyle = '#38bdf8';
+        ctx.textAlign = 'right';
+        ctx.fillText(opts.rightPill || '', W - 56, 300);
+      }
+
+      return canvas;
+    }
+
+    function buildCommitSnapshot(stateToSnap, latestEntry, isFinale) {
+      const count = stateToSnap.entries.length;
+      const roman = ROMAN_ACTS[Math.max(0, Math.min(5, count - 1))] || 'I';
+      let opts;
+
+      if (isFinale) {
+        const meta = generateMovieMetadata(stateToSnap);
+        opts = {
+          bgStart: '#1c1318',
+          bgEnd: '#0c0b0e',
+          accentColor: '#f59e0b',
+          title: meta.title,
+          badgeText: 'FIN • 6/6 ACTS',
+          promptText: latestEntry?.text || interpolateHookText(stateToSnap.hook?.text),
+          subText: `${stateToSnap.hook?.genre || 'Original'} • ${meta.rating}`,
+          leftPill: p1Profile.displayName,
+          rightPill: p2Profile.displayName
+        };
+      } else {
+        opts = {
+          bgStart: '#18131c',
+          bgEnd: '#0c0b0e',
+          accentColor: '#e11d48',
+          title: 'Plot Twist',
+          badgeText: `ACT ${roman} / VI`,
+          promptText: latestEntry?.text || interpolateHookText(stateToSnap.hook?.text),
+          subText: `${latestEntry?.authorName || 'Writer'} • ${stateToSnap.hook?.genre || 'Script'}`,
+          progressRatio: count / MAX_ACTS
+        };
+      }
+
+      if (SharedSnapshotRenderer && typeof SharedSnapshotRenderer.renderSnapshot === 'function') {
+        try {
+          return SharedSnapshotRenderer.renderSnapshot(opts);
+        } catch {
+          return drawFallbackSnapshot(opts);
+        }
+      }
+      return drawFallbackSnapshot(opts);
+    }
+
+    // -----------------------------------------------------------------
+    // Render Pipeline
+    // -----------------------------------------------------------------
+    function updateTopBar() {
+      const solo = isSoloMode();
+      const done = gameState.entries.length >= MAX_ACTS || GameBridge.state.status === 'completed';
+      const activeWriterId = getActiveWriterId();
+
+      p1AvatarEl.textContent = getInitials(p1Profile.displayName);
+      p2AvatarEl.textContent = getInitials(p2Profile.displayName);
+      p1NameEl.textContent = (!solo && GameBridge.state.myUserId === p1Id)
+        ? `${p1Profile.displayName} (You)`
+        : p1Profile.displayName;
+      p2NameEl.textContent = (!solo && GameBridge.state.myUserId === p2Id)
+        ? `${p2Profile.displayName} (You)`
+        : p2Profile.displayName;
+
+      p1ChipEl.classList.toggle('is-turn', !done && activeWriterId === p1Id);
+      p2ChipEl.classList.toggle('is-turn', !done && activeWriterId === p2Id);
+      p1ChipEl.classList.toggle('inactive', !done && activeWriterId !== p1Id);
+      p2ChipEl.classList.toggle('inactive', !done && activeWriterId !== p2Id);
+
+      const currentActNum = done ? MAX_ACTS : Math.min(MAX_ACTS, gameState.entries.length + 1);
+      const roman = ROMAN_ACTS[currentActNum - 1] || 'I';
+      actPillTextEl.textContent = done ? 'FIN • VI / VI' : `ACT ${roman} / VI`;
+      actDotEl.classList.toggle('done', done);
+    }
+
+    function renderHookBanner() {
+      const canCustomizeHook = gameState.entries.length === 0 && isMyTurnNow() && GameBridge.state.status !== 'completed';
+      const genre = gameState.hook?.genre || 'Original';
+
+      if (canCustomizeHook && isEditingCustomHook) {
+        hookBannerEl.innerHTML = `
+          <div class="hook-head">
+            <div class="hook-meta">
+              <span class="genre-pill">Custom Hook</span>
+              <span class="scene-code">Opening Scene</span>
+            </div>
+          </div>
+          <div class="custom-hook-box">
+            <textarea
+              class="custom-hook-input"
+              id="custom-hook-input"
+              rows="2"
+              maxlength="160"
+              placeholder="Set the opening scene for both players..."
+            >${escapeHtml(customHookDraft)}</textarea>
+            <div class="custom-hook-footer">
+              <span class="custom-hook-count tabular" id="custom-hook-count">${customHookDraft.length}/160</span>
+              <div class="custom-hook-btns">
+                <button type="button" class="mini-btn" id="cancel-custom-hook">Cancel</button>
+                <button type="button" class="mini-btn active" id="save-custom-hook">Use Hook</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const inputEl = document.getElementById('custom-hook-input');
+        const countEl = document.getElementById('custom-hook-count');
+        const cancelBtn = document.getElementById('cancel-custom-hook');
+        const saveBtn = document.getElementById('save-custom-hook');
+
+        inputEl.focus();
+        inputEl.addEventListener('input', () => {
+          customHookDraft = inputEl.value.slice(0, 160);
+          countEl.textContent = `${customHookDraft.length}/160`;
+        });
+        cancelBtn.addEventListener('click', () => {
+          SoundFX.playKeyTap?.();
+          isEditingCustomHook = false;
+          renderHookBanner();
+        });
+        saveBtn.addEventListener('click', () => {
+          const clean = customHookDraft.trim();
+          if (!clean) return;
+          SoundFX.playFlagLock?.();
+          gameState.hook = {
+            id: 'custom',
+            genre: 'Original',
+            text: clean
+          };
+          isEditingCustomHook = false;
+          renderHookBanner();
+          renderBottomDock();
+        });
+        return;
+      }
+
+      const controlsHtml = canCustomizeHook
+        ? `
+          <div class="hook-actions">
+            <button type="button" class="mini-btn" id="shuffle-hook-btn" title="Shuffle Hook">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 3 21 3 21 8"></polyline>
+                <line x1="4" y1="20" x2="21" y2="3"></line>
+                <polyline points="21 16 21 21 16 21"></polyline>
+                <line x1="15" y1="15" x2="21" y2="21"></line>
+                <line x1="4" y1="4" x2="9" y2="9"></line>
+              </svg>
+              <span>Shuffle</span>
+            </button>
+            <button type="button" class="mini-btn" id="custom-hook-btn">
+              <span>Custom Hook</span>
+            </button>
+          </div>
+        `
+        : '';
+
+      hookBannerEl.innerHTML = `
+        <div class="hook-head">
+          <div class="hook-meta">
+            <span class="genre-pill">${escapeHtml(genre)}</span>
+            <span class="scene-code tabular">Cold Open</span>
+          </div>
+          ${controlsHtml}
+        </div>
+        <p class="hook-text">${renderInterpolatedHookHtml(gameState.hook?.text || '')}</p>
+      `;
+
+      if (canCustomizeHook) {
+        const shuffleBtn = document.getElementById('shuffle-hook-btn');
+        const customBtn = document.getElementById('custom-hook-btn');
+
+        shuffleBtn?.addEventListener('click', () => {
+          SoundFX.playCardShuffle?.();
+          gameState.hook = pickRandomHook(gameState.hook?.id);
+          renderHookBanner();
+          renderBottomDock();
+        });
+
+        customBtn?.addEventListener('click', () => {
+          SoundFX.playKeyTap?.();
+          customHookDraft = gameState.hook?.id === 'custom'
+            ? gameState.hook.text
+            : interpolateHookText(gameState.hook?.text || '');
+          isEditingCustomHook = true;
+          renderHookBanner();
+        });
+      }
+    }
+
+    function renderFolioStream() {
+      const done = gameState.entries.length >= MAX_ACTS || GameBridge.state.status === 'completed';
+      const chunks = [];
+
+      if (done && gameState.entries.length >= MAX_ACTS) {
+        const meta = generateMovieMetadata(gameState);
+        chunks.push(`
+          <article class="keepsake-header">
+            <div class="clapper-stripes"></div>
+            <div class="keepsake-top">
+              <div class="keepsake-titles">
+                <span class="keepsake-kicker">Complete 6-Act Screenplay</span>
+                <h1 class="keepsake-movie-title">${escapeHtml(meta.title)}</h1>
+                <div class="keepsake-meta tabular">
+                  <span class="rating-box">${escapeHtml(meta.rating)}</span>
+                  <span>${escapeHtml(gameState.hook?.genre || 'Original')}</span>
+                  <span>•</span>
+                  <span>${meta.runtime} MIN</span>
+                </div>
+              </div>
+              <div class="fin-stamp ${showFinaleSlam ? 'animate-slam' : ''}">
+                FIN<br/>THE END
+              </div>
+            </div>
+            <div class="keepsake-actions">
+              <span class="keepsake-cast">Written by ${escapeHtml(p1Profile.displayName)} &amp; ${escapeHtml(p2Profile.displayName)}</span>
+              <button type="button" class="mini-btn" id="copy-script-btn">Copy Script</button>
+            </div>
+          </article>
+        `);
+      }
+
+      gameState.entries.forEach((entry) => {
+        const isP1 = entry.authorId === p1Id;
+        const pClass = isP1 ? 'p1' : 'p2';
+        const roman = ROMAN_ACTS[(entry.act || 1) - 1] || 'I';
+        const enterCls = animatingActNumber === entry.act ? 'act-enter' : '';
+        const authorDisplay = getPlayerName(entry.authorId) || entry.authorName;
+
+        chunks.push(`
+          <article class="act-card ${pClass} ${enterCls}" data-act="${entry.act}">
+            <div class="act-card-head">
+              <span class="ink-badge ${pClass} tabular">
+                <span class="ink-dot"></span>
+                <span>[${escapeHtml(authorDisplay)}] &bull; ACT ${roman}</span>
+              </span>
+            </div>
+            <p class="act-card-body">${escapeHtml(entry.text)}</p>
+          </article>
+        `);
+      });
+
+      if (!done) {
+        const nextAct = Math.min(MAX_ACTS, gameState.entries.length + 1);
+        const nextRoman = ROMAN_ACTS[nextAct - 1] || 'I';
+        const pipsHtml = Array.from({ length: MAX_ACTS }, (_, idx) => {
+          const actIdx = idx + 1;
+          const cls = actIdx <= gameState.entries.length
+            ? 'done'
+            : actIdx === nextAct
+              ? 'active'
+              : '';
+          return `<span class="cue-pip ${cls}"></span>`;
+        }).join('');
+
+        chunks.push(`
+          <div class="folio-cue tabular" id="active-act-cue">
+            <span>ACT ${nextRoman} &bull; ${getPlayerName(getActiveWriterId())}</span>
+            <div class="folio-cue-acts">${pipsHtml}</div>
+          </div>
+        `);
+      }
+
+      folioStreamEl.innerHTML = chunks.join('');
+
+      if (done) {
+        const copyBtn = document.getElementById('copy-script-btn');
+        copyBtn?.addEventListener('click', () => {
+          const meta = generateMovieMetadata(gameState);
+          const lines = [
+            `${meta.title.toUpperCase()} (${meta.rating})`,
+            `Hook [${gameState.hook?.genre || 'Original'}]: ${interpolateHookText(gameState.hook?.text || '')}`,
+            '',
+            ...gameState.entries.map((e) => {
+              const r = ROMAN_ACTS[(e.act || 1) - 1] || 'I';
+              return `ACT ${r} — ${getPlayerName(e.authorId)}: ${e.text}`;
+            }),
+            '',
+            'FIN / THE END'
+          ].join('\n');
+
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(lines).then(() => {
+              SoundFX.playKeyTap?.();
+              copyBtn.textContent = 'Copied';
+              setTimeout(() => {
+                copyBtn.textContent = 'Copy Script';
+              }, 1600);
+            }).catch(() => {});
+          }
+        });
+      }
+
+      // Smoothly scroll to the active act or top of keepsake
+      requestAnimationFrame(() => {
+        if (done) {
+          folioStreamEl.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          const cue = document.getElementById('active-act-cue');
+          if (cue) {
+            cue.scrollIntoView({ behavior: 'smooth', block: 'end' });
+          } else {
+            folioStreamEl.scrollTo({ top: folioStreamEl.scrollHeight, behavior: 'smooth' });
+          }
+        }
+      });
+    }
+
+    function renderBottomDock() {
+      const done = gameState.entries.length >= MAX_ACTS || GameBridge.state.status === 'completed';
+      if (done) {
+        bottomDockEl.innerHTML = '';
+        bottomDockEl.classList.add('hidden-el');
+        return;
+      }
+
+      bottomDockEl.classList.remove('hidden-el');
+
+      if (!isMyTurnNow()) {
+        const waitingFor = getPlayerName(getActiveWriterId());
+        const nextRoman = ROMAN_ACTS[Math.min(MAX_ACTS, gameState.entries.length + 1) - 1] || 'I';
+        bottomDockEl.innerHTML = `
+          <div class="waiting-bar">
+            <span class="waiting-text">Waiting for ${escapeHtml(waitingFor)} to write</span>
+            <span class="waiting-act tabular">ACT ${nextRoman}</span>
+          </div>
+        `;
+        return;
+      }
+
+      const activeAct = Math.min(MAX_ACTS, gameState.entries.length + 1);
+      const roman = ROMAN_ACTS[activeAct - 1] || 'I';
+      const isFinaleAct = activeAct === MAX_ACTS;
+      const writerId = getActiveWriterId();
+      const writerName = getPlayerName(writerId);
+      const writerPClass = writerId === p1Id ? 'p1' : 'p2';
+      const twists = getTwistPromptsForCurrentHook();
+
+      const chipsHtml = twists.map((twist, idx) => `
+        <button type="button" class="twist-chip" data-twist-idx="${idx}">
+          <span>${escapeHtml(twist)}</span>
+        </button>
+      `).join('');
+
+      bottomDockEl.innerHTML = `
+        <div class="composer-dock">
+          <div class="composer-top">
+            <div class="composer-act-tag tabular">
+              <span>ACT ${roman}</span>
+              ${isSoloMode() ? `<span class="composer-author-tag ${writerPClass}">&bull; ${escapeHtml(writerName)}</span>` : ''}
+            </div>
+            <div class="composer-counters tabular">
+              <span class="sentence-counter" id="sentence-counter">0 / 2 sentences</span>
+              <span class="char-counter" id="char-counter">0 / ${MAX_CHARS}</span>
+            </div>
+          </div>
+
+          <textarea
+            class="script-textarea"
+            id="act-textarea"
+            rows="3"
+            maxlength="${MAX_CHARS}"
+            placeholder="${isFinaleAct ? 'Bring the story home in 1–2 sentences...' : 'Continue the scene in 1–2 sentences...'}"
+          >${escapeHtml(draftText)}</textarea>
+
+          <div class="twist-row" id="twist-row">${chipsHtml}</div>
+
+          <button
+            type="button"
+            class="publish-btn ${isFinaleAct ? 'finale-mode' : ''}"
+            id="publish-act-btn"
+            disabled
+          >
+            <span>${isFinaleAct ? 'Stamp FIN &amp; Publish' : `Publish Act ${roman}`}</span>
+          </button>
+        </div>
+      `;
+
+      const textareaEl = document.getElementById('act-textarea');
+      const sentenceCounterEl = document.getElementById('sentence-counter');
+      const charCounterEl = document.getElementById('char-counter');
+      const publishBtn = document.getElementById('publish-act-btn');
+
+      function syncComposerMetrics() {
+        const val = textareaEl.value.slice(0, MAX_CHARS);
+        if (textareaEl.value !== val) textareaEl.value = val;
+        draftText = val;
+
+        const charLen = val.length;
+        const sentCount = countSentences(val);
+        const overSentences = sentCount > 2;
+        const valid = sentCount >= 1 && sentCount <= 2 && charLen <= MAX_CHARS && val.trim().length > 0;
+
+        sentenceCounterEl.textContent = overSentences
+          ? `${sentCount} / 2 sentences — trim to 2`
+          : `${sentCount} / 2 sentences`;
+        sentenceCounterEl.classList.toggle('valid', sentCount >= 1 && sentCount <= 2);
+        sentenceCounterEl.classList.toggle('warn', overSentences);
+        textareaEl.classList.toggle('over-sentences', overSentences);
+
+        charCounterEl.textContent = `${charLen} / ${MAX_CHARS}`;
+        charCounterEl.classList.toggle('near-limit', charLen >= 175);
+
+        publishBtn.disabled = !valid;
+      }
+
+      textareaEl.addEventListener('input', () => {
+        const now = performance.now();
+        if (now - lastTypeSoundMs > 24) {
+          lastTypeSoundMs = now;
+          SoundFX.playTypewriterClick?.();
+        }
+        syncComposerMetrics();
+      });
+
+      document.querySelectorAll('.twist-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const idx = Number(chip.getAttribute('data-twist-idx'));
+          const twist = twists[idx];
+          if (!twist) return;
+
+          SoundFX.playKeyTap?.();
+          const current = textareaEl.value.trim();
+
+          if (!current) {
+            textareaEl.value = twist.slice(0, MAX_CHARS);
+          } else {
+            const needsDot = !/[.!?]$/.test(current);
+            const joined = `${current}${needsDot ? '.' : ''} ${twist}`;
+            if (joined.length <= MAX_CHARS && countSentences(joined) <= 2) {
+              textareaEl.value = joined;
+            } else {
+              // Replace cleanly when adding would exceed 2 sentences or 200 chars
+              textareaEl.value = twist.slice(0, MAX_CHARS);
+            }
+          }
+
+          syncComposerMetrics();
+          textareaEl.focus();
+        });
+      });
+
+      publishBtn.addEventListener('click', handlePublishAct);
+      syncComposerMetrics();
+    }
+
+    function renderUI() {
+      updateTopBar();
+      renderHookBanner();
+      renderFolioStream();
+      renderBottomDock();
+    }
+
+    // -----------------------------------------------------------------
+    // Act Submission
+    // -----------------------------------------------------------------
+    function handlePublishAct() {
+      if (GameBridge.isLocked || !isMyTurnNow()) return;
+
+      const text = draftText.trim().slice(0, MAX_CHARS);
+      const sentCount = countSentences(text);
+      if (!text || sentCount < 1 || sentCount > 2) return;
+
+      const activeAct = Math.min(MAX_ACTS, gameState.entries.length + 1);
+      const writerId = getActiveWriterId();
+      const writerName = getPlayerName(writerId);
+      const entry = {
+        act: activeAct,
+        authorId: writerId,
+        authorName: writerName,
+        text
+      };
+
+      const nextEntries = [...gameState.entries, entry];
+      const nextState = {
+        act: Math.min(MAX_ACTS, nextEntries.length + 1),
+        maxActs: MAX_ACTS,
+        hook: gameState.hook,
+        entries: nextEntries
+      };
+
+      const isFinale = nextEntries.length >= MAX_ACTS;
+      const nextTurnUserId = getOtherPlayerId(writerId);
+
+      if (isFinale) {
+        SoundFX.playGavelSlam?.();
+        SoundFX.playSyncChime?.();
+        showFinaleSlam = true;
+      } else {
+        SoundFX.playFlagLock?.();
+      }
+
+      gameState = nextState;
+      draftText = '';
+      isEditingCustomHook = false;
+      animatingActNumber = activeAct;
+
+      const snapshotCanvas = buildCommitSnapshot(nextState, entry, isFinale);
+
+      GameBridge.commitTurn({
+        lastMove: {
+          type: 'ACT_PUBLISHED',
+          act: activeAct,
+          entry,
+          isFinale
+        },
+        currentState: nextState,
+        nextTurnUserId,
+        status: isFinale ? 'completed' : 'active',
+        winnerId: isFinale ? 'draw' : null,
+        canvas: snapshotCanvas
+      });
+
+      renderUI();
+      setTimeout(() => {
+        animatingActNumber = null;
+        showFinaleSlam = false;
+      }, 650);
+    }
+
+    // -----------------------------------------------------------------
+    // GameBridge 4-Step Replay Integration
+    // -----------------------------------------------------------------
+    GameBridge.init({
+      onInit(state) {
+        syncSoundIcons();
+        extractPlayers(state);
+        gameState = normalizeState(state.currentState);
+        draftText = '';
+        isEditingCustomHook = false;
+        animatingActNumber = null;
+        showFinaleSlam = false;
+        renderUI();
+      },
+
+      onRenderState(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        renderUI();
+      },
+
+      async onAnimateMove(lastMove, previousState, currentState, state) {
+        if (state) extractPlayers(state);
+        const nextNormalized = normalizeState(currentState);
+        const latestAct = lastMove?.act || nextNormalized.entries.length;
+        const isFinale = Boolean(lastMove?.isFinale || nextNormalized.entries.length >= MAX_ACTS);
+
+        gameState = nextNormalized;
+        animatingActNumber = latestAct;
+        showFinaleSlam = isFinale;
+
+        if (isFinale) {
+          SoundFX.playGavelSlam?.();
+          SoundFX.playSyncChime?.();
+        } else {
+          SoundFX.playRevealFlip?.();
+        }
+
+        renderUI();
+
+        await new Promise((resolve) => {
+          setTimeout(() => {
+            animatingActNumber = null;
+            showFinaleSlam = false;
+            resolve();
+          }, isFinale ? 1100 : 700);
+        });
+      },
+
+      onUnlockControls(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        draftText = '';
+        isEditingCustomHook = false;
+        renderUI();
+      },
+
+      onSpectateMode(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        isEditingCustomHook = false;
+        renderUI();
+      }
+    });
+
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'SET_PASS_AND_PLAY') {
+        const enabled = e.data.payload?.enabled !== undefined ? Boolean(e.data.payload.enabled) : true;
+        GameBridge.state.isSolo = enabled;
+        if (enabled && GameBridge.state.status === 'active') {
+          GameBridge.state.myUserId = GameBridge.state.turnUserId || GameBridge.state.players[0];
+          GameBridge.isLocked = false;
+          renderUI();
+        }
+      }
+    });
+  </script>
+</body>
+</html>

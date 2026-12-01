@@ -3,6 +3,29 @@ import { Copy, Check, ExternalLink } from 'lucide-react';
 import { Emoji } from './Emoji.js';
 import { EMOJI_HEX_MAP } from '../constants/emojiSets.js';
 
+const SORTED_EMOJI_KEYS = Object.keys(EMOJI_HEX_MAP).sort((a, b) => b.length - a.length);
+const EMOJI_PATTERN_SOURCE = `(${SORTED_EMOJI_KEYS.map((e) => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`;
+
+function extractEmojiOnlyMatches(content: string): string[] | null {
+  const trimmed = content.trim();
+  if (!trimmed) return null;
+  const regexGlobal = new RegExp(EMOJI_PATTERN_SOURCE, 'g');
+  const matchedEmojis = trimmed.match(regexGlobal);
+  if (
+    matchedEmojis &&
+    matchedEmojis.length >= 1 &&
+    matchedEmojis.length <= 3 &&
+    matchedEmojis.join('').length === trimmed.replace(/\s+/g, '').length
+  ) {
+    return matchedEmojis;
+  }
+  return null;
+}
+
+export function isEmojiOnlyMessage(content: string): boolean {
+  return extractEmojiOnlyMatches(content) !== null;
+}
+
 interface MarkdownTextProps {
   content: string;
   className?: string;
@@ -20,23 +43,26 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({ content, className =
   };
 
   // Check if message is purely 1-3 emojis (e.g. someone sending just "❤️" or "👍 😂")
-  const trimmed = content.trim();
-  const emojiKeys = Object.keys(EMOJI_HEX_MAP).sort((a, b) => b.length - a.length);
-  const regexGlobal = new RegExp(`(${emojiKeys.map((e) => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g');
-  const matchedEmojis = trimmed.match(regexGlobal);
-  if (
-    matchedEmojis &&
-    matchedEmojis.join('').length === trimmed.replace(/\s+/g, '').length &&
-    matchedEmojis.length <= 3
-  ) {
+  const jumboEmojis = extractEmojiOnlyMatches(content);
+  if (jumboEmojis) {
+    const count = jumboEmojis.length;
+    const jumboSize = count === 1 ? 112 : count === 2 ? 64 : 52;
+    const jumboSizeClass =
+      count === 1 ? 'w-28 h-28' : count === 2 ? 'w-16 h-16' : 'w-[52px] h-[52px]';
+
     return (
-      <div className={`flex items-center gap-2 py-1 select-text ${className}`}>
-        {matchedEmojis.map((e, idx) => (
+      <div className={`flex items-center gap-2.5 py-1.5 select-text ${className}`}>
+        {jumboEmojis.map((e, idx) => (
           <Emoji
             key={idx}
             emoji={e}
-            size={40}
-            className="w-10 h-10 inline-block pointer-events-none drop-shadow-md hover:scale-125 transition-transform"
+            size={jumboSize}
+            animated={true}
+            interactive={true}
+            fallbackClassName={`${
+              count === 1 ? 'text-[84px]' : count === 2 ? 'text-[52px]' : 'text-[42px]'
+            } inline-block select-none leading-none shrink-0`}
+            className={`${jumboSizeClass} inline-block drop-shadow-[0_8px_18px_rgba(0,0,0,0.28)]`}
           />
         ))}
       </div>
@@ -45,7 +71,7 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({ content, className =
 
   // Helper to parse text with inline graphical emojis
   const renderTextWithEmojis = (rawText: string, baseKey: number) => {
-    const regex = new RegExp(`(${emojiKeys.map((e) => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g');
+    const regex = new RegExp(EMOJI_PATTERN_SOURCE, 'g');
     const segments: React.ReactNode[] = [];
     let lIdx = 0;
     let m: RegExpExecArray | null;
@@ -59,7 +85,8 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({ content, className =
         <Emoji
           key={`em-${baseKey}-${subKey++}`}
           emoji={m[0]}
-          size={18}
+          size={20}
+          animated={false}
           className="w-[1.25em] h-[1.25em] inline-block align-[-0.2em] mx-0.5 pointer-events-none drop-shadow-xs"
         />
       );

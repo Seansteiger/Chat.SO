@@ -23,6 +23,7 @@ export default defineSchema({
     lastSeenAt: v.number(),
     sessionToken: v.optional(v.string()),
     isEmailVerified: v.optional(v.boolean()),
+    botUnlocks: v.optional(v.record(v.string(), v.number())),
   })
     .index("by_username", ["username"])
     .index("by_email", ["email"])
@@ -89,6 +90,8 @@ export default defineSchema({
     pinnedAt: v.optional(v.number()),
     voiceDuration: v.optional(v.number()),
     pollId: v.optional(v.id("polls")),
+    message_type: v.optional(v.string()),
+    match_id: v.optional(v.id("game_matches")),
     createdAt: v.number(),
   })
     .index("by_conversation", ["conversationId", "createdAt"])
@@ -159,6 +162,8 @@ export default defineSchema({
     isPinned: v.optional(v.boolean()),
     voiceDuration: v.optional(v.number()),
     pollId: v.optional(v.id("polls")),
+    message_type: v.optional(v.string()),
+    match_id: v.optional(v.id("game_matches")),
     createdAt: v.number(),
   })
     .index("by_circle", ["circleId", "createdAt"])
@@ -253,4 +258,44 @@ export default defineSchema({
   })
     .index("by_user", ["userId"])
     .index("by_endpoint", ["endpoint"]),
+
+  game_matches: defineTable({
+    chat_id: v.string(),
+    conversationId: v.optional(v.id("conversations")),
+    circleId: v.optional(v.id("circles")),
+    game_type: v.union(
+      v.literal("pool_8ball"),
+      v.literal("connect4"),
+      v.literal("chess"),
+      v.literal("archery"),
+      v.literal("wordle"),
+      v.literal("flagged"),
+      v.literal("mind_meld"),
+      v.literal("mutual_unlock"),
+      v.literal("first_impressions"),
+      v.literal("two_truths"),
+      v.literal("pass_the_aux"),
+      v.literal("camera_roulette"),
+      v.literal("hot_takes"),
+      v.literal("coop_draft"),
+      v.literal("plot_twist")
+    ),
+    players: v.array(v.string()),
+    turn_user_id: v.string(),
+    turn_number: v.number(),
+    status: v.union(
+      v.literal("active"),
+      v.literal("completed"),
+      v.literal("abandoned")
+    ),
+    winner_id: v.optional(v.string()),
+    previous_state: v.optional(v.any()),
+    last_move: v.optional(v.any()),
+    current_state: v.optional(v.any()),
+    preview_image: v.optional(v.string()),
+    created_at: v.number(),
+    updated_at: v.number(),
+  })
+    .index("by_chat", ["chat_id", "updated_at"])
+    .index("by_conversation", ["conversationId", "updated_at"]),
 });

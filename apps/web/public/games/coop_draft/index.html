@@ -1,0 +1,2503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Co-Op Scenario Draft</title>
+  <script>
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+    }
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-base: #090d14;
+      --bg-surface: #0e141f;
+      --bg-elevated: #131b29;
+      --bg-inset: #070b11;
+      --bg-hover: rgba(255, 255, 255, 0.06);
+
+      --hairline: rgba(255, 255, 255, 0.085);
+      --hairline-strong: rgba(255, 255, 255, 0.16);
+
+      --text-primary: #f4f6f9;
+      --text-secondary: #9aa4b4;
+      --text-muted: #647084;
+
+      /* P1 Emerald + P2 Cyan tactical accents */
+      --emerald: #10b981;
+      --emerald-bright: #34d399;
+      --emerald-soft: rgba(16, 185, 129, 0.12);
+      --emerald-border: rgba(16, 185, 129, 0.44);
+
+      --cyan: #38bdf8;
+      --cyan-bright: #7dd3fc;
+      --cyan-soft: rgba(56, 189, 248, 0.12);
+      --cyan-border: rgba(56, 189, 248, 0.42);
+
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.12);
+      --amber-border: rgba(245, 158, 11, 0.36);
+
+      --radius-pass: 20px;
+      --pad-pass: 12px;
+      --radius-slot: 10px;
+      --radius-input: 10px;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 0%, #121a28 0%, var(--bg-base) 68%);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden-el {
+      display: none !important;
+    }
+
+    .is-embedded #sound-btn {
+      display: none !important;
+    }
+
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    #app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      max-width: 490px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      padding: max(8px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)) 12px;
+      gap: 8px;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 34px;
+    }
+
+    .player-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      max-width: 34%;
+      transition: opacity 0.16s var(--ease-out);
+    }
+
+    .player-chip.right {
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+
+    .player-chip.inactive {
+      opacity: 0.45;
+    }
+
+    .avatar {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-primary);
+      flex: 0 0 26px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--hairline-strong);
+      position: relative;
+    }
+
+    .avatar.p1 {
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .avatar.p2 {
+      border-color: var(--cyan-border);
+      color: var(--cyan-bright);
+    }
+
+    .player-chip.is-turn .avatar::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 999px;
+      border: 1.5px solid var(--emerald);
+      pointer-events: none;
+    }
+
+    .player-chip.right.is-turn .avatar::after {
+      border-color: var(--cyan);
+    }
+
+    .player-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: -0.01em;
+    }
+
+    .center-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--hairline);
+      flex: 0 0 auto;
+    }
+
+    .slot-counter {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .odds-mini {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--emerald-bright);
+      padding-left: 7px;
+      border-left: 1px solid var(--hairline);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .top-right-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: flex-end;
+      min-width: 0;
+      max-width: 36%;
+    }
+
+    .top-right-group .player-chip {
+      max-width: none;
+      flex: 0 1 auto;
+    }
+
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex: 0 0 28px;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Main Boarding-Pass Loadout Shell */
+    .boarding-pass {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--radius-pass);
+      background: linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-base) 100%);
+      border: 1px solid var(--hairline);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 18px 40px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+    }
+
+    .pass-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: var(--pad-pass);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+    }
+
+    .pass-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .pass-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+    }
+
+    /* Scenario Header Card */
+    .scenario-card {
+      border-radius: 12px;
+      background: var(--bg-inset);
+      border: 1px solid var(--hairline);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      position: relative;
+    }
+
+    .scenario-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 24px;
+    }
+
+    .category-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--hairline);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--emerald-bright);
+    }
+
+    .scenario-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .mini-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .mini-pill-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+      border-color: var(--hairline-strong);
+    }
+
+    .mini-pill-btn:active {
+      transform: scale(0.97);
+    }
+
+    .mini-pill-btn.active {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .scenario-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    .pass-code-tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    /* Inline Custom Scenario Editor */
+    .custom-scenario-box {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding-top: 4px;
+      border-top: 1px dashed var(--hairline);
+      animation: fadeSlideIn 0.16s var(--ease-out);
+    }
+
+    .custom-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .tactical-input {
+      width: 100%;
+      background: var(--bg-surface);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 8px;
+      padding: 7px 10px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .tactical-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .tactical-input:focus {
+      border-color: var(--emerald-border);
+      background: #101826;
+    }
+
+    .btn-sm-primary {
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--emerald-border);
+      background: var(--emerald-soft);
+      color: var(--emerald-bright);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease;
+    }
+
+    .btn-sm-primary:active {
+      transform: scale(0.97);
+    }
+
+    .btn-sm-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Boarding-Pass Perforation Tear Line */
+    .perforation {
+      position: relative;
+      height: 1px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.12);
+      margin: 0 -12px;
+    }
+
+    .perforation::before,
+    .perforation::after {
+      content: "";
+      position: absolute;
+      top: -6px;
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: var(--bg-base);
+      border: 1px solid var(--hairline);
+    }
+
+    .perforation::before {
+      left: -6px;
+    }
+
+    .perforation::after {
+      right: -6px;
+    }
+
+    /* 2 x 3 Loadout Grid */
+    .grid-header-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 0 2px;
+    }
+
+    .col-owner {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      min-width: 0;
+    }
+
+    .col-owner span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .owner-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex: 0 0 6px;
+    }
+
+    .owner-dot.p1 {
+      background: var(--emerald);
+    }
+
+    .owner-dot.p2 {
+      background: var(--cyan);
+    }
+
+    .loadout-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .slot-card {
+      position: relative;
+      border-radius: var(--radius-slot);
+      padding: 8px 9px;
+      min-height: 76px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.018);
+      border: 1px dashed rgba(255, 255, 255, 0.11);
+      transition: transform 0.18s var(--ease-out), border-color 0.18s ease, background-color 0.18s ease, opacity 0.18s ease;
+    }
+
+    .slot-card.filled {
+      border-style: solid;
+      background: var(--bg-elevated);
+      border-color: var(--hairline);
+    }
+
+    .slot-card.filled.p1 {
+      border-color: rgba(16, 185, 129, 0.34);
+      box-shadow: inset 2px 0 0 var(--emerald);
+    }
+
+    .slot-card.filled.p2 {
+      border-color: rgba(56, 189, 248, 0.34);
+      box-shadow: inset 2px 0 0 var(--cyan);
+    }
+
+    .slot-card.active-target {
+      border-style: solid;
+      border-color: var(--emerald);
+      background: rgba(16, 185, 129, 0.06);
+      animation: slotEmeraldPulse 2s ease-in-out infinite;
+    }
+
+    .slot-card.just-locked {
+      animation: slotPopIn 0.24s var(--ease-out);
+    }
+
+    @keyframes slotEmeraldPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.22);
+        border-color: rgba(16, 185, 129, 0.65);
+      }
+      50% {
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+        border-color: #34d399;
+      }
+    }
+
+    @keyframes slotPopIn {
+      0% {
+        opacity: 0.65;
+        transform: scale(0.95);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    @keyframes fadeSlideIn {
+      0% {
+        opacity: 0;
+        transform: translateY(-4px);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .slot-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .slot-num {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .slot-card.active-target .slot-num {
+      color: var(--emerald-bright);
+    }
+
+    .slot-card.filled.p1 .slot-num {
+      color: var(--emerald-bright);
+    }
+
+    .slot-card.filled.p2 .slot-num {
+      color: var(--cyan-bright);
+    }
+
+    .slot-emoji {
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .slot-body {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .slot-title {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.22;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+
+    .slot-reason {
+      font-size: 10.5px;
+      line-height: 1.25;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .slot-placeholder {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .slot-card.active-target .slot-placeholder {
+      color: var(--emerald-bright);
+    }
+
+    /* Duo Chemistry & Survival Loadout Summary Card */
+    .result-card {
+      border-radius: 12px;
+      background: linear-gradient(155deg, rgba(16, 185, 129, 0.11) 0%, rgba(56, 189, 248, 0.07) 55%, rgba(14, 20, 31, 0.95) 100%);
+      border: 1px solid var(--emerald-border);
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      animation: slotPopIn 0.22s var(--ease-out);
+    }
+
+    .result-left {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .result-kicker {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--emerald-bright);
+    }
+
+    .result-archetype {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.2;
+      text-wrap: balance;
+    }
+
+    .result-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      text-wrap: pretty;
+    }
+
+    .odds-badge {
+      flex: 0 0 auto;
+      min-width: 78px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg-inset);
+      border: 1px solid var(--emerald-border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .odds-value {
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      color: var(--emerald-bright);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .odds-label {
+      margin-top: 3px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    /* Draft Composer Dock */
+    .composer-dock {
+      flex: 0 0 auto;
+      background: var(--bg-inset);
+      border-top: 1px solid var(--hairline);
+      padding: 10px var(--pad-pass) 11px var(--pad-pass);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .icon-strip {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 3px;
+    }
+
+    .emoji-btn {
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s var(--ease-out), background-color 0.12s ease, border-color 0.12s ease;
+    }
+
+    .emoji-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .emoji-btn:active {
+      transform: scale(0.92);
+    }
+
+    .emoji-btn.selected {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+    }
+
+    .composer-inputs {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .title-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .active-icon-preview {
+      width: 34px;
+      height: 34px;
+      flex: 0 0 34px;
+      border-radius: 9px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--hairline-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+
+    .input-with-count {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .input-with-count .tactical-input {
+      padding-right: 40px;
+      height: 34px;
+    }
+
+    .char-count {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 10px;
+      color: var(--text-muted);
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .reason-input-wrap {
+      position: relative;
+    }
+
+    .reason-input-wrap .tactical-input {
+      padding-right: 40px;
+      height: 32px;
+      font-size: 12px;
+    }
+
+    /* Horizontal Scrollable Quick-Draft Chips */
+    .suggestions-rail {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 1px 0 2px 0;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .suggestions-rail::-webkit-scrollbar {
+      display: none;
+    }
+
+    .sug-chip {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--text-primary);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.14s var(--ease-out), background-color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .sug-chip:hover {
+      background: var(--bg-hover);
+      border-color: var(--hairline-strong);
+    }
+
+    .sug-chip:active {
+      transform: scale(0.97);
+    }
+
+    .sug-chip.selected {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .primary-cta {
+      width: 100%;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid var(--emerald-border);
+      background: var(--emerald);
+      color: #05130d;
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .primary-cta:hover:not(:disabled) {
+      background: var(--emerald-bright);
+    }
+
+    .primary-cta:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .primary-cta:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      border-color: var(--hairline);
+    }
+
+    .status-dock {
+      width: 100%;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-dock.completed {
+      border-color: var(--emerald-border);
+      background: var(--emerald-soft);
+      color: var(--emerald-bright);
+    }
+
+    @media (max-width: 370px) {
+      .icon-strip {
+        grid-template-columns: repeat(6, 1fr);
+      }
+      .slot-card {
+        min-height: 70px;
+        padding: 7px 8px;
+      }
+      .scenario-title {
+        font-size: 14.5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+  <div id="app-shell">
+    <header class="top-bar">
+      <div class="player-chip" id="p1-chip">
+        <div class="avatar p1" id="p1-avatar">P1</div>
+        <span class="player-name" id="p1-name">Player 1</span>
+      </div>
+
+      <div class="center-status">
+        <span class="slot-counter mono" id="slot-counter">01/06</span>
+        <span class="odds-mini mono hidden-el" id="odds-mini">84%</span>
+      </div>
+
+      <div class="top-right-group">
+        <div class="player-chip right" id="p2-chip">
+          <div class="avatar p2" id="p2-avatar">P2</div>
+          <span class="player-name" id="p2-name">Player 2</span>
+        </div>
+        <button type="button" class="icon-btn" id="sound-btn" aria-label="Toggle Sound"></button>
+      </div>
+    </header>
+
+    <main class="boarding-pass">
+      <div class="pass-scroll" id="pass-scroll"></div>
+      <div class="composer-dock" id="composer-dock"></div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { GameBridge } from '../shared/GameBridge.js?v=15';
+    import { SoundFX } from '../shared/SoundFX.js?v=15';
+
+    let SharedSnapshotRenderer = null;
+    import('../shared/SnapshotRenderer.js?v=15')
+      .then((mod) => {
+        SharedSnapshotRenderer = mod?.SnapshotRenderer || mod?.default || null;
+      })
+      .catch(() => {
+        SharedSnapshotRenderer = null;
+      });
+
+    // -----------------------------------------------------------------
+    // 12-Icon Tactical Badge Palette
+    // -----------------------------------------------------------------
+    const QUICK_ICONS = ['⚡', '🎧', '🍔', '🔋', '🗺️', '☕', '🛋️', '🎲', '🕶️', '🧯', '💳', '🍕'];
+
+    // -----------------------------------------------------------------
+    // 34 Curated Scenarios (8 Tailored 1-Tap Chips Each)
+    // -----------------------------------------------------------------
+    const SCENARIO_POOL = [
+      {
+        id: 'or_tambo_delay',
+        category: 'Travel',
+        title: 'Stuck at OR Tambo during a 14-hour flight delay',
+        suggestions: [
+          { icon: '🔋', title: '20,000mAh Power Bank', reason: 'Keep both phones alive until boarding' },
+          { icon: '🎧', title: 'Noise-Canceling Headphones', reason: 'Mute gate announcements and crying babies' },
+          { icon: '🛋️', title: 'Neck Pillow & Hoodie', reason: 'Turn Gate B4 chairs into a makeshift bed' },
+          { icon: '💳', title: 'Lounge Day Pass', reason: 'Free showers, Wi-Fi, and bottomless snacks' },
+          { icon: '🎲', title: 'Pocket Deck of Cards', reason: 'Pass hour seven without doomscrolling' },
+          { icon: '☕', title: 'Double Espresso Run', reason: 'Emergency fuel before the 3 AM gate change' },
+          { icon: '🍔', title: 'Biltong & Steers Bag', reason: 'Refuse paying R190 for a dry airport wrap' },
+          { icon: '🗺️', title: 'Downloaded Offline Show', reason: 'Airport Wi-Fi always drops during the finale' }
+        ]
+      },
+      {
+        id: 'roadtrip_r300',
+        category: 'Road Trip',
+        title: 'Road trip with only R300 total for snacks & fuel vibes',
+        suggestions: [
+          { icon: '🎧', title: 'Offline Amapiano & Throwbacks', reason: 'Zero signal between towns means preloaded aux' },
+          { icon: '🍔', title: 'Garage Pie & Chips Split', reason: 'Best rand-per-calorie highway fuel' },
+          { icon: '🗺️', title: 'Toll-Free Scenic Route', reason: 'Save R90 in toll fees for padstal snacks' },
+          { icon: '☕', title: 'Thermos of Home Coffee', reason: 'Skip three overpriced forecourt cappuccinos' },
+          { icon: '🔋', title: 'Dual Car USB Adapter', reason: 'Navigation plus aux drains battery fast' },
+          { icon: '🕶️', title: 'Polarized Sunglasses', reason: 'Late afternoon glare on the N1 is unforgiving' },
+          { icon: '🎲', title: '20 Questions Rule', reason: 'Free entertainment for the flattest stretch' },
+          { icon: '💳', title: 'R50 Emergency Coins', reason: 'Cash-only farm stalls and car guards' }
+        ]
+      },
+      {
+        id: 'loadshedding_24h',
+        category: 'Power Out',
+        title: 'Loadshedding hits for 24 hours and both phones are at 12%',
+        suggestions: [
+          { icon: '🔋', title: 'Charged Inverter Brick', reason: 'Router stays on and phones hit 100%' },
+          { icon: '⚡', title: 'Rechargeable LED Lantern', reason: 'No more walking around with phone flashlights' },
+          { icon: '🎲', title: 'Board Game & Candlelight', reason: 'Best excuse for an unplugged marathon' },
+          { icon: '🍕', title: 'Cold Pizza & Braai Snacks', reason: 'Zero stove or microwave required tonight' },
+          { icon: '🎧', title: 'Downloaded Podcast Queue', reason: 'Conserve data when cell towers slow down' },
+          { icon: '☕', title: 'Gas Kettle Setup', reason: 'Morning coffee non-negotiable even at Stage 6' },
+          { icon: '🛋️', title: 'Extra Blankets on Couch', reason: 'No heater means indoor fort season' },
+          { icon: '🧯', title: 'Low-Power Mode Pact', reason: 'Turn off Bluetooth and brightness immediately' }
+        ]
+      },
+      {
+        id: 'friday_zero_prep',
+        category: 'Hangout',
+        title: 'Planning an unforgettable Friday hangout with zero prep',
+        suggestions: [
+          { icon: '🍕', title: 'Two-for-One Pizza Deal', reason: 'Feeds everyone in 25 minutes with zero dishes' },
+          { icon: '🎧', title: 'Shared Collaborative Queue', reason: 'Everyone adds three tracks before arrival' },
+          { icon: '🎲', title: 'Impromptu Trivia & Card Deck', reason: 'Turns small talk into loud debates fast' },
+          { icon: '🗺️', title: 'Rooftop Sunset Spot', reason: 'Free skyline view beats waiting in club lines' },
+          { icon: '🕶️', title: 'Polaroid / Disposable Cam', reason: 'Captures candid chaos without screens' },
+          { icon: '☕', title: 'Midnight Waffle Run', reason: 'Gives the night a decisive finale' },
+          { icon: '💳', title: 'Splitwise Tab Rule', reason: 'No awkward receipt math at 11 PM' },
+          { icon: '🛋️', title: 'Floor Cushions & Fairy Lights', reason: 'Instant atmosphere in five minutes flat' }
+        ]
+      },
+      {
+        id: 'mall_overnight',
+        category: 'After Hours',
+        title: 'Locked inside a shopping mall overnight after closing',
+        suggestions: [
+          { icon: '🛋️', title: 'Display Mattress Raid', reason: 'Sleep like royalty in the homeware section' },
+          { icon: '🍕', title: 'Food Court Freezer Raid', reason: 'Infinite frozen yogurt and reheated slices' },
+          { icon: '🎧', title: 'Mall PA System Aux Access', reason: 'Echo music across every empty corridor' },
+          { icon: '🗺️', title: 'Fire Exit Floorplan Map', reason: 'Avoid motion sensors near jewelry stores' },
+          { icon: '🕶️', title: 'Display Rack Fits', reason: 'Try on absurdly expensive jackets for fun' },
+          { icon: '🎲', title: 'Escalator Hide & Seek', reason: 'Zero crowds makes the atrium an arena' },
+          { icon: '🔋', title: 'Tech Store Demo Chargers', reason: 'Every outlet and cable on earth is right there' },
+          { icon: '🧯', title: 'Security Door Wedge', reason: 'Never lock yourselves inside the back stairwell' }
+        ]
+      },
+      {
+        id: 'exam_week_delusion',
+        category: 'Campus',
+        title: 'Surviving exam week on 4 hours of sleep and pure delusion',
+        suggestions: [
+          { icon: '☕', title: 'Iced Americano Pitcher', reason: 'Controlled caffeine pacing without crashing' },
+          { icon: '🎧', title: 'Brown Noise & Lo-Fi Mix', reason: 'Locks in focus during 2 AM past-paper drills' },
+          { icon: '🍔', title: '24-Hour Toastie Run', reason: 'Brain stops functioning on empty carbs alone' },
+          { icon: '🔋', title: 'Extension Cord & Multi-Plug', reason: 'Claim the only working outlet in the library' },
+          { icon: '🛋️', title: '20-Minute Power Nap Timer', reason: 'Prevents reading the same paragraph six times' },
+          { icon: '🗺️', title: 'Past-Paper Answer Key', reason: 'Patterns beat memorizing chapter one' },
+          { icon: '⚡', title: 'Phone-In-Backpack Rule', reason: 'One 50-minute block without notifications' },
+          { icon: '🧯', title: 'Morning-After Backup Alarm', reason: 'Two devices across the room so nobody oversleeps' }
+        ]
+      },
+      {
+        id: 'festival_rain',
+        category: 'Festival',
+        title: 'Stranded at a music festival when it starts pouring rain',
+        suggestions: [
+          { icon: '🧯', title: 'Heavy-Duty Rain Ponchos', reason: 'Keep moving to the main stage instead of hiding' },
+          { icon: '🔋', title: 'Ziplock Bag + Power Bank', reason: 'Waterproof both phones and keep location live' },
+          { icon: '🕶️', title: 'Mud-Ready Beater Sneakers', reason: 'Accept the swamp and protect good shoes' },
+          { icon: '🗺️', title: 'Landmark Meetup Pin', reason: 'Signal dies fast, pick a tall totem beforehand' },
+          { icon: '🍔', title: 'Hot Churros & Fries', reason: 'Warm food resets morale in pouring rain' },
+          { icon: '🛋️', title: 'Dry Spare Socks in Car', reason: 'Post-headliner drive home feels like heaven' },
+          { icon: '🎧', title: 'Earplugs for Front Rail', reason: 'Save your hearing when everyone crowds the tent' },
+          { icon: '💳', title: 'Wristband Pre-Load', reason: 'Skip wet cash queues at the bar tent' }
+        ]
+      },
+      {
+        id: 'dinner_r150',
+        category: 'Kitchen',
+        title: 'Hosting a res or apartment dinner party with R150 and 30 minutes',
+        suggestions: [
+          { icon: '🍕', title: 'Garlic Butter Pasta Pot', reason: 'Feeds six generously for under R70' },
+          { icon: '🎧', title: 'Warm Dinner Jazz Playlist', reason: 'Makes instant noodles feel like a bistro' },
+          { icon: '🛋️', title: 'Overhead Light Ban', reason: 'Lamps and candles do 90% of the hosting work' },
+          { icon: '☕', title: 'Lemon & Mint Jug', reason: 'Free table centerpiece and zero-cost drinks' },
+          { icon: '🍔', title: 'Toasted Garlic Bread', reason: 'Stretches the meal and fills the room with aroma' },
+          { icon: '🎲', title: 'Table Icebreaker Question', reason: 'Everyone shares their wildest travel story' },
+          { icon: '⚡', title: 'BYOB Guest Text', reason: 'Guests bring drinks so budget stays on food' },
+          { icon: '🧯', title: '10-Minute Surface Clear', reason: 'Dump clutter in one closet before they knock' }
+        ]
+      },
+      {
+        id: 'wifi_down_sunday',
+        category: 'Offline',
+        title: 'Home Wi-Fi dies for an entire rainy Sunday',
+        suggestions: [
+          { icon: '🎲', title: 'Two-Player Card Tournament', reason: 'Best-of-seven settles bragging rights' },
+          { icon: '🍕', title: 'Scratch Pizza Dough Night', reason: 'Turns three hours of downtime into dinner' },
+          { icon: '☕', title: 'Slow Pour-Over Coffee', reason: 'Zero rush when nobody can doomscroll' },
+          { icon: '🛋️', title: 'Blanket Fort & Matinee', reason: 'Watch whatever is already saved offline' },
+          { icon: '🎧', title: 'Dusty Vinyl / Downloaded Mix', reason: 'Full album listen front to back' },
+          { icon: '🗺️', title: 'Rain Walk with Umbrellas', reason: 'Coffee shop run breaks cabin fever' },
+          { icon: '🔋', title: 'Laptop Hotspot Ration', reason: 'Only 15 minutes for urgent messages' },
+          { icon: '⚡', title: 'Router Reset Ritual', reason: 'Unplug 30 seconds and pray to the fiber gods' }
+        ]
+      },
+      {
+        id: 'first_date_awkward',
+        category: 'Social',
+        title: 'Rescuing a first date that started 40 minutes late',
+        suggestions: [
+          { icon: '☕', title: 'Switch to Ice Cream Walk', reason: 'Ditch stiff booth seating for movement' },
+          { icon: '🎲', title: 'Rating Weird Snacks Game', reason: 'Instant shared inside joke in five minutes' },
+          { icon: '🗺️', title: 'Backup Arcade / Gallery', reason: 'Built-in conversation starters everywhere' },
+          { icon: '🎧', title: 'Two-Song Trade Rule', reason: 'Swap one track each on one pair of buds' },
+          { icon: '🍕', title: 'Split One Appetizer', reason: 'Zero pressure, low stakes, fast pivot' },
+          { icon: '🕶️', title: 'Zero-Phone-on-Table Pact', reason: 'Full attention flips the vibe immediately' },
+          { icon: '💳', title: 'Pre-Pay Counter Order', reason: 'Avoid the awkward check wait at the end' },
+          { icon: '⚡', title: 'Honest Laugh Reset', reason: 'Acknowledge the chaos and start fresh' }
+        ]
+      },
+      {
+        id: 'camping_no_tent',
+        category: 'Outdoors',
+        title: 'Weekend camping trip after someone forgot the tent poles',
+        suggestions: [
+          { icon: '🛋️', title: 'Fold-Down Car Trunk Bed', reason: 'Hatchback turns into a weatherproof cabin' },
+          { icon: '🧯', title: 'Paracord & Tree Tarp', reason: 'Tension ridge between two trunks works fast' },
+          { icon: '🍕', title: 'Foil-Wrap Campfire Packs', reason: 'Cook dinner straight in the coals' },
+          { icon: '☕', title: 'Thermal Base Layers', reason: 'Night air drops 15 degrees after sunset' },
+          { icon: '🔋', title: 'Solar Lantern & Power Pack', reason: 'Hands-free light while rigging shelter' },
+          { icon: '🎧', title: 'Campfire Acoustic Queue', reason: 'Soft speaker keeps the mood calm' },
+          { icon: '🗺️', title: 'Offline Park Trail Map', reason: 'Find the nearest covered picnic shelter' },
+          { icon: '🎲', title: 'Two Truths Around Fire', reason: 'Laugh through the missing-gear panic' }
+        ]
+      },
+      {
+        id: 'airport_lost_bag',
+        category: 'Travel',
+        title: 'Landed in a new city and the airline lost both suitcases',
+        suggestions: [
+          { icon: '💳', title: 'Airline Voucher Claim', reason: 'Get emergency clothing credit before leaving' },
+          { icon: '🕶️', title: 'Local Thrift Store Run', reason: 'Curate chaotic vacation outfits for R300' },
+          { icon: '🔋', title: 'Universal Travel Adapter', reason: 'Dead phones make lost-bag calls impossible' },
+          { icon: '🍔', title: 'Street Food Morale Boost', reason: 'Nothing fixes travel rage like fresh tacos' },
+          { icon: '🗺️', title: '24-Hour Pharmacy Stop', reason: 'Toothbrush, deodorant, and mini skincare' },
+          { icon: '☕', title: 'Hotel Front Desk Charm', reason: 'Ask politely for complimentary toiletry kits' },
+          { icon: '🎧', title: 'Carry-On Spare Tee', reason: 'Always pack day-one basics in the backpack' },
+          { icon: '⚡', title: 'AirTag / Reference Screenshot', reason: 'Keep claim number pinned for fast tracking' }
+        ]
+      },
+      {
+        id: 'moving_day_chaos',
+        category: 'Moving',
+        title: 'Moving apartments in one tiny hatchback before 5 PM',
+        suggestions: [
+          { icon: '🎧', title: 'High-BPM Moving Playlist', reason: 'Keeps pace fast on the third flight of stairs' },
+          { icon: '🍕', title: 'Boxes-First Pizza Bribe', reason: 'Fuel for anyone carrying the heavy dresser' },
+          { icon: '🧯', title: 'Doorstop & Roll of Tape', reason: 'Propping doors saves 20 minutes per trip' },
+          { icon: '🗺️', title: 'Tetris Trunk Masterplan', reason: 'Mattress flat, boxes stacked, mirrors wedged' },
+          { icon: '☕', title: 'Iced Water & Electrolytes', reason: 'Moving hydration hits harder than a workout' },
+          { icon: '🛋️', title: 'First-Night Essentials Bag', reason: 'Sheets, chargers, and towels stay up front' },
+          { icon: '⚡', title: 'Trash-Bag Closet Hack', reason: 'Leave clothes on hangers, cinch and go' },
+          { icon: '💳', title: 'Key Handover Buffer', reason: 'Photo every meter and wall before locking up' }
+        ]
+      },
+      {
+        id: 'impromptu_braai',
+        category: 'Social',
+        title: 'Impromptu Saturday braai where 12 extra people just pulled up',
+        suggestions: [
+          { icon: '🍔', title: 'Emergency Boerewors & Rolls', reason: 'Stretch the grill fast with hotdog rolls' },
+          { icon: '🎧', title: 'Bluetooth Speaker on Charger', reason: 'Dead speaker kills backyard momentum' },
+          { icon: '☕', title: 'Cooler Box Ice Run', reason: 'Warm drinks are the only real emergency' },
+          { icon: '🍕', title: 'Garlic Bread on Top Grid', reason: 'Quick filler while meat finishes cooking' },
+          { icon: '🎲', title: '30 Seconds Backyard Round', reason: 'Keeps everyone entertained while waiting' },
+          { icon: '🛋️', title: 'Camp Chairs & Blankets', reason: 'Turn the lawn into extra seating' },
+          { icon: '⚡', title: 'Second Bag of Charcoal', reason: 'Round two of cooking always happens late' },
+          { icon: '🧯', title: 'Paper Plates Stack', reason: 'Nobody is washing 18 ceramic plates tonight' }
+        ]
+      },
+      {
+        id: 'elevator_stuck',
+        category: 'Crisis',
+        title: 'Stuck in an office building elevator for 3 hours',
+        suggestions: [
+          { icon: '🔋', title: 'Phone Battery Conservation', reason: 'One phone stays on standby for dispatch' },
+          { icon: '🍔', title: 'Emergency Desk Snacks', reason: 'Split that forgotten pack of almonds' },
+          { icon: '🛋️', title: 'Backpacks as Floor Pillows', reason: 'Sit comfortably instead of pacing' },
+          { icon: '🎲', title: 'Debate Top 5 Movies', reason: 'Kills 45 minutes with strong opinions' },
+          { icon: '🎧', title: 'Share One Earbud', reason: 'Quiet background music lowers tension' },
+          { icon: '☕', title: 'Half-Full Water Bottle', reason: 'Small sips, zero bathroom panic' },
+          { icon: '🧯', title: 'Jacket Air Fanning', reason: 'Keep airflow moving if AC cuts out' },
+          { icon: '⚡', title: 'Calm Intercom Check-In', reason: 'Confirm technician ETA every 20 minutes' }
+        ]
+      },
+      {
+        id: 'beach_no_shade',
+        category: 'Outdoors',
+        title: 'Full-day beach mission with zero umbrella and fierce wind',
+        suggestions: [
+          { icon: '🕶️', title: 'SPF 50 & Wide Brim Hat', reason: 'Avoid lobster regret on the drive home' },
+          { icon: '🛋️', title: 'Weighted Sand Towels', reason: 'Anchor corners with shoes and cooler' },
+          { icon: '☕', title: 'Frozen Water Bottles', reason: 'Doubles as ice packs and cold hydration' },
+          { icon: '🍔', title: 'Zip-Sealed Fruit & Pretzels', reason: 'Sand-proof crunch between ocean dips' },
+          { icon: '🎧', title: 'Waterproof Mini Speaker', reason: 'Low volume near your own blanket' },
+          { icon: '🗺️', title: 'Dune Windbreak Spot', reason: 'Tuck behind natural rocks out of gusts' },
+          { icon: '🎲', title: 'Paddle Ball or Spikeball', reason: 'Too windy for cards, great for active games' },
+          { icon: '🔋', title: 'Dry Bag for Keys & Phones', reason: 'Fine sand wrecks charging ports fast' }
+        ]
+      },
+      {
+        id: 'late_drivethru',
+        category: 'Road Trip',
+        title: '2 AM drive-thru run across town with a flaky GPS',
+        suggestions: [
+          { icon: '🍔', title: 'Double Fries & Nugget Box', reason: 'Passenger feeds driver safely at red lights' },
+          { icon: '🗺️', title: 'Offline City Map Cached', reason: 'Never miss the highway off-ramp again' },
+          { icon: '🎧', title: 'Late-Night R&B Singalong', reason: 'Empty streets deserve dramatic vocals' },
+          { icon: '☕', title: 'Hot Chocolate Backup', reason: 'Keeps driver sharp for the return trip' },
+          { icon: '🔋', title: 'Dash Vent Phone Mount', reason: 'No squinting down at the center console' },
+          { icon: '💳', title: 'Tap-to-Pay Ready', reason: 'Keep the drive-thru window line moving' },
+          { icon: '🧯', title: 'Stack of Extra Napkins', reason: 'Sauce disasters in a dark car are lethal' },
+          { icon: '⚡', title: 'Window Crack Fresh Air', reason: 'Instant alertness boost at 2:30 AM' }
+        ]
+      },
+      {
+        id: 'pet_sitting_zoo',
+        category: 'Chaos',
+        title: 'House-sitting a chaotic golden retriever and three cats',
+        suggestions: [
+          { icon: '🍔', title: 'High-Value Treat Pouch', reason: 'Instant negotiation leverage with all four' },
+          { icon: '🧯', title: 'Lint Roller & Stain Spray', reason: 'Black jeans stood zero chance today' },
+          { icon: '🗺️', title: 'Long Park Walk Loop', reason: 'Tire out the retriever before evening' },
+          { icon: '🛋️', title: 'Closed-Door Food Zone', reason: 'Eat dinner without four pairs of eyes staring' },
+          { icon: '🎲', title: 'Laser Pointer & Fetch Toy', reason: 'Keep the zoomies directed away from lamps' },
+          { icon: '⚡', title: 'Feeding Schedule Checklist', reason: 'Avoid getting tricked into double breakfast' },
+          { icon: '🎧', title: 'Calming Acoustic Background', reason: 'Drowns out doorbell bark triggers' },
+          { icon: '☕', title: '7 AM Early Wakeup Coffee', reason: 'The dog does not respect snooze buttons' }
+        ]
+      },
+      {
+        id: 'missing_charger_pitch',
+        category: 'Work',
+        title: 'Big presentation in 2 hours and the laptop charger is missing',
+        suggestions: [
+          { icon: '🔋', title: 'USB-C PD Power Bank', reason: 'Buys an extra 90 minutes of screen time' },
+          { icon: '⚡', title: 'Cloud Deck Link Backup', reason: 'Run slides from partner phone or host PC' },
+          { icon: '☕', title: 'Flat White & Deep Breath', reason: 'Panic burns mental energy faster than battery' },
+          { icon: '🗺️', title: 'Nearest Tech Shop Sprint', reason: '15-minute dash for a spare 65W brick' },
+          { icon: '🎧', title: '10-Minute Quiet Rehearsal', reason: 'Lock in opening hook without screens' },
+          { icon: '🕶️', title: 'Low Brightness & Dark Mode', reason: 'Squeeze every single percent from 28%' },
+          { icon: '💳', title: 'Print 2 Summary Handouts', reason: 'Even if screens die, the pitch lands' },
+          { icon: '🍔', title: 'Quick Protein Bar', reason: 'Zero shaky hands during Q&A' }
+        ]
+      },
+      {
+        id: 'awkward_wedding_table',
+        category: 'Social',
+        title: 'Attending an acquaintances wedding at the awkward back table',
+        suggestions: [
+          { icon: '🕶️', title: 'Sharp Dressed Confidence', reason: 'Sit up straight and own Table 14' },
+          { icon: '🎲', title: 'Secret Speech Bingo', reason: 'Track how many times someone says journey' },
+          { icon: '🍕', title: 'Midnight Snack Table Scout', reason: 'First in line when sliders come out' },
+          { icon: '🎧', title: 'First onto Dance Floor', reason: 'Skip small talk by starting the groove' },
+          { icon: '☕', title: 'Sparkling Water Pacing', reason: 'Remember the walk back to the Uber' },
+          { icon: '🔋', title: 'Slim MagSafe Charger', reason: 'Wedding photo ops drain phones by 9 PM' },
+          { icon: '💳', title: 'Uber Scheduled Early', reason: 'Beat the midnight surge scramble' },
+          { icon: '⚡', title: 'Exit Strategy Nod', reason: 'One subtle look means time to bounce' }
+        ]
+      },
+      {
+        id: 'gym_day_one',
+        category: 'Fitness',
+        title: 'Day one back at the gym after six months on the couch',
+        suggestions: [
+          { icon: '🎧', title: 'No-Skip Gym Anthem Mix', reason: 'Carry energy through the warm-up' },
+          { icon: '☕', title: 'Pre-Session Cold Brew', reason: 'Steady energy without tingling ears' },
+          { icon: '🧯', title: 'Ego Check at the Door', reason: 'Start at 60% weight so stairs work tomorrow' },
+          { icon: '🔋', title: 'Workout Timer & Tracker', reason: 'Rest 90 seconds, no scrolling between sets' },
+          { icon: '🍔', title: 'Post-Gym Smoothie Run', reason: 'Reward locks in the habit for Wednesday' },
+          { icon: '🛋️', title: '10-Minute Stretch Cool-Down', reason: 'Save future legs from total collapse' },
+          { icon: '⚡', title: 'Matching Microfiber Towels', reason: 'Look organized even while breathing heavy' },
+          { icon: '🗺️', title: 'Simple 4-Exercise Plan', reason: 'In and out in 40 minutes flat' }
+        ]
+      },
+      {
+        id: 'snowed_in_cabin',
+        category: 'Travel',
+        title: 'Snowed in at a mountain cabin with patchy signal',
+        suggestions: [
+          { icon: '🛋️', title: 'Stacked Firewood & Socks', reason: 'Keep the hearth roaring till morning' },
+          { icon: '☕', title: 'Spiced Hot Chocolate Pot', reason: 'Mandatory cold-weather cabin ritual' },
+          { icon: '🎲', title: '500-Piece Puzzle & Chess', reason: 'Slow-burn competition with zero Wi-Fi' },
+          { icon: '🍕', title: 'One-Pot Chili & Bread', reason: 'Warms the whole cabin while simmering' },
+          { icon: '🎧', title: 'Downloaded Acoustic Album', reason: 'Matches snowfall outside the window' },
+          { icon: '🔋', title: 'Charged Lanterns & Banks', reason: 'Ready in case ice takes out power lines' },
+          { icon: '🗺️', title: 'Weather & Road Radar Cache', reason: 'Know exact hour the mountain pass clears' },
+          { icon: '🧯', title: 'Extra Salt & Snow Shovel', reason: 'Keep front steps clear before freeze' }
+        ]
+      },
+      {
+        id: 'night_market_r200',
+        category: 'Food',
+        title: 'Conquering a night food market with R200 and empty stomachs',
+        suggestions: [
+          { icon: '🍔', title: 'Split Everything 50/50 Rule', reason: 'Sample six stalls instead of two meals' },
+          { icon: '💳', title: 'Small Cash + SnapScan Ready', reason: 'Fastest stalls skip card terminal lag' },
+          { icon: '🗺️', title: 'Full Lap Before Buying', reason: 'Scout lines and prices before spending R1' },
+          { icon: '☕', title: 'Save R40 for Churros', reason: 'Always keep dessert budget protected' },
+          { icon: '🧯', title: 'Wet Wipes & Napkin Stash', reason: 'Street sauces wait for nobody' },
+          { icon: '🎧', title: 'Live Busker Corner Table', reason: 'Best atmosphere without restaurant cover' },
+          { icon: '🔋', title: '2-Min Queue Split Strategy', reason: 'One waits for dumplings, one for drinks' },
+          { icon: '🕶️', title: 'Reusable Tote Bag', reason: 'Carry leftovers and free hands cleanly' }
+        ]
+      },
+      {
+        id: 'family_sunday_lunch',
+        category: 'Social',
+        title: 'Surviving a chaotic family Sunday lunch with nosey cousins',
+        suggestions: [
+          { icon: '🍔', title: 'Bring Famous Dessert Tray', reason: 'Instant favorite status before questions start' },
+          { icon: '🎲', title: 'Deflect With Old Photo Album', reason: 'Redirect interrogation onto funny memories' },
+          { icon: '☕', title: 'Kitchen Dishwasher Duty', reason: 'Escape living room debates cleanly' },
+          { icon: '🎧', title: 'Walk-the-Dog Break', reason: '20-minute fresh air reset after mains' },
+          { icon: '⚡', title: 'Pre-Agreed Exit Time', reason: 'Leave gracefully before round two of drama' },
+          { icon: '🛋️', title: 'Corner Seat Near Exit', reason: 'Tactical seating prevents getting boxed in' },
+          { icon: '🍕', title: 'Tupperware For Leftovers', reason: 'Secure Monday lunch before packing up' },
+          { icon: '🗺️', title: 'Kid-Table Ally Strategy', reason: 'Play games with the nieces instead of politics' }
+        ]
+      },
+      {
+        id: 'diy_flatpack',
+        category: 'Home',
+        title: 'Assembling a massive flat-pack wardrobe with missing screws',
+        suggestions: [
+          { icon: '⚡', title: 'Electric Screwdriver Bit', reason: 'Saves both wrists from 64 Allen-key turns' },
+          { icon: '🍕', title: 'Hardware Sorted in Muffin Tin', reason: 'Zero lost dowels across the rug' },
+          { icon: '🎧', title: '3-Hour Podcast Marathon', reason: 'Makes step 14 of 29 fly by' },
+          { icon: '🗺️', title: 'Read Step 1-5 Together First', reason: 'Avoid building the back panel upside down' },
+          { icon: '☕', title: 'Mid-Build Iced Coffee', reason: 'Mandatory pause before hanging heavy doors' },
+          { icon: '🧯', title: 'Cardboard Floor Blanket', reason: 'Protect wooden floors from scratches' },
+          { icon: '💳', title: 'Hardware Store Spare Run', reason: 'Grab matching M6 bolts for R25 instead of waiting' },
+          { icon: '🛋️', title: 'Level & Wall Anchor Check', reason: 'Doors actually close straight the first time' }
+        ]
+      },
+      {
+        id: 'sunrise_hike',
+        category: 'Outdoors',
+        title: '4:30 AM sunrise hike when neither of you sleeps early',
+        suggestions: [
+          { icon: '☕', title: 'Thermos Hot Coffee at Summit', reason: 'Makes freezing 5:30 AM wind worth it' },
+          { icon: '⚡', title: 'Two Charged Headlamps', reason: 'Hands stay free on steep rocky switchbacks' },
+          { icon: '🍔', title: 'Peanut Butter Bagels', reason: 'Light, fast summit breakfast with zero mess' },
+          { icon: '🛋️', title: 'Packable Windbreaker', reason: 'Top of the ridge is 10 degrees colder' },
+          { icon: '🗺️', title: 'Trailhead Pin Downloaded', reason: 'Dark parking lots look identical at 4 AM' },
+          { icon: '🔋', title: '100% Phone + Camera Battery', reason: 'Cold drains batteries twice as fast' },
+          { icon: '🎧', title: 'Quiet Pre-Dawn Drive Mix', reason: 'Ease awake gently on the way up' },
+          { icon: '🕶️', title: 'Sunglasses for Descent', reason: 'Glare hits hard once the sun breaks' }
+        ]
+      },
+      {
+        id: 'thrift_flip_45m',
+        category: 'Style',
+        title: 'Head-to-toe outfit challenge at a thrift market in 45 minutes',
+        suggestions: [
+          { icon: '💳', title: 'Strict R250 Budget Cap', reason: 'Forces creative layering over safe picks' },
+          { icon: '🕶️', title: 'Statement Vintage Shades', reason: 'Ties any weird jacket together instantly' },
+          { icon: '🗺️', title: 'Split-Rack Attack Plan', reason: 'One hunts denim, one hunts outerwear' },
+          { icon: '⚡', title: 'Over-Shirt Layering Rule', reason: 'Skip cramped fitting rooms completely' },
+          { icon: '☕', title: 'Market Iced Matcha', reason: 'Fuel for digging through dense bottom bins' },
+          { icon: '🎲', title: 'Style Each Other Round', reason: 'Partner picks your wild-card piece' },
+          { icon: '🧯', title: 'Zipper & Seam Check', reason: 'Catch broken zips before paying cash' },
+          { icon: '🎧', title: 'Street Runway Photo Op', reason: 'Document final fits by the brick wall' }
+        ]
+      },
+      {
+        id: 'intercity_bus_11h',
+        category: 'Travel',
+        title: 'Overnight 11-hour intercity bus trip in middle seats',
+        suggestions: [
+          { icon: '🛋️', title: 'Eye Mask & Inflatable Pillow', reason: 'Block highway headlights and aisle glare' },
+          { icon: '🎧', title: 'Downloaded Ambient Sleep Mix', reason: 'Masks engine drone and snoring neighbors' },
+          { icon: '🔋', title: 'Dual-Port Power Bank', reason: 'Coach seat outlets work 30% of the time' },
+          { icon: '🍔', title: 'Zero-Mess Crackers & Fruit', reason: 'Avoid smelly fast food in closed cabin air' },
+          { icon: '☕', title: 'Extra Hoodie as Blanket', reason: 'Bus AC runs permanently set to Arctic' },
+          { icon: '🗺️', title: 'Offline Stopover Alerts', reason: 'Never miss the 15-minute leg-stretch break' },
+          { icon: '🧯', title: 'Hand Sanitizer & Gum', reason: 'Fresh reset at 6 AM arrival' },
+          { icon: '🎲', title: 'Downloaded E-Book / Trivia', reason: 'Backup when eyes get tired of screens' }
+        ]
+      },
+      {
+        id: 'save_dead_party',
+        category: 'Hangout',
+        title: 'Turning a dead house party around in under 10 minutes',
+        suggestions: [
+          { icon: '🎧', title: 'Take Over Aux With Classics', reason: 'Three back-to-back crowd singalongs' },
+          { icon: '🛋️', title: 'Kill Harsh Overhead Lights', reason: 'Kitchen lamp + TV visualizers instantly fix vibes' },
+          { icon: '🎲', title: 'Gather Everyone Around Table', reason: 'One fast group game breaks awkward clusters' },
+          { icon: '🍕', title: 'Late-Night Snack Plate', reason: 'Crisps and dips magnetize people together' },
+          { icon: '⚡', title: 'Clear Living Room Center', reason: 'Push coffee table aside so people move' },
+          { icon: '☕', title: 'Fresh Ice & Mixers', reason: 'Restart hospitality at the kitchen island' },
+          { icon: '🕶️', title: 'Introduce Two Strangers', reason: 'Connect quiet corners with a fun prompt' },
+          { icon: '🔋', title: 'Plug Speaker Into Wall', reason: 'Prevent mid-chorus battery cutout' }
+        ]
+      },
+      {
+        id: 'sick_day_duo',
+        category: 'Recovery',
+        title: 'Both caught the same brutal cold on a long weekend',
+        suggestions: [
+          { icon: '☕', title: 'Honey Ginger Lemon Pot', reason: 'Non-stop warm mugs on rotation' },
+          { icon: '🍕', title: 'Delivered Pho / Chicken Soup', reason: 'Zero cooking energy required' },
+          { icon: '🛋️', title: 'Double Duvet Couch Camp', reason: 'Comfort marathon within reach of tissues' },
+          { icon: '🧯', title: '2-Box Ultra-Soft Tissues', reason: 'Scratchy paper towels are banned today' },
+          { icon: '🎧', title: 'Cozy Trilogy Rewatch', reason: 'Low-brainpower comfort cinema all day' },
+          { icon: '🔋', title: 'Long 2m Charging Cables', reason: 'Reach the couch without sitting up' },
+          { icon: '⚡', title: 'Pharmacy Courier Delivery', reason: 'Electrolytes, lozenges, and nasal spray' },
+          { icon: '🎲', title: 'No-Talking Hand Signals', reason: 'Protect sore throats while requesting tea' }
+        ]
+      },
+      {
+        id: 'new_city_48h',
+        category: 'Travel',
+        title: '48 hours in a brand-new city with no itinerary booked',
+        suggestions: [
+          { icon: '🗺️', title: 'Neighborhood Bakery Walk', reason: 'Follow locals at 8 AM for best coffee' },
+          { icon: '💳', title: 'Day Transit Pass', reason: 'Hop trams and trains stress-free all day' },
+          { icon: '🍔', title: 'Ask Bartender Where to Eat', reason: 'Beats top-ten tourist trap lists every time' },
+          { icon: '🔋', title: 'Pocket Power Bank', reason: 'Maps plus photos kill battery by 3 PM' },
+          { icon: '🕶️', title: 'Comfy Walking Sneakers', reason: '20,000 steps happen without noticing' },
+          { icon: '🎧', title: 'City Soundwalk Playlist', reason: 'Soundtrack new streets like a film' },
+          { icon: '🎲', title: 'Coin-Flip Intersection Rule', reason: 'Let chance pick left or right for an hour' },
+          { icon: '☕', title: 'Golden Hour Park Bench', reason: 'Rest feet and plan night two calmly' }
+        ]
+      },
+      {
+        id: 'all_nighter_3am',
+        category: 'Campus',
+        title: 'Pulling an all-nighter to finish a group project at 3 AM',
+        suggestions: [
+          { icon: '⚡', title: 'Live Shared Doc Split', reason: 'One builds slides, one polishes copy' },
+          { icon: '☕', title: 'Green Tea & Cold Water', reason: 'Avoid the 4 AM espresso jitter crash' },
+          { icon: '🍕', title: '2 AM Delivery Feast', reason: 'Halfway milestone keeps morale high' },
+          { icon: '🎧', title: 'Video Game OST Focus Mix', reason: 'Engineered to keep momentum without lyrics' },
+          { icon: '🔋', title: 'Auto-Save & Local Export', reason: 'Back up PDF before Wi-Fi hiccups' },
+          { icon: '🛋️', title: '5-Minute Stretch Every Hour', reason: 'Keep neck and back alive till dawn' },
+          { icon: '🎲', title: '10-Min Meme Break Timer', reason: 'Reset brains cleanly then lock back in' },
+          { icon: '🧯', title: 'Final Proofread Fresh Eyes', reason: 'Swap sections at 5:30 AM to catch typos' }
+        ]
+      },
+      {
+        id: 'picnic_wind_pigeons',
+        category: 'Hangout',
+        title: 'Park picnic ambush when sudden wind and pigeons arrive',
+        suggestions: [
+          { icon: '🛋️', title: 'Corner-Weighted Waterproof Mat', reason: 'Heavy bags pin all four edges down' },
+          { icon: '🍔', title: 'Clamshell Container Snacks', reason: 'Zero open plates for gusts or bold birds' },
+          { icon: '☕', title: 'Lidded Tumblers Only', reason: 'No tipped cups ruining the blanket' },
+          { icon: '🗺️', title: 'Relocate Under Stone Gazebo', reason: 'Pivot fast before clouds open up' },
+          { icon: '🎧', title: 'Clip-On Portable Speaker', reason: 'Keep music clear despite wind noise' },
+          { icon: '🎲', title: 'Magnetic Travel Board Game', reason: 'Pieces stay locked down in 30km/h gusts' },
+          { icon: '🕶️', title: 'Windproof Lighter & Clips', reason: 'Seal open snack bags immediately' },
+          { icon: '🧯', title: 'Zip-Up Cooler Fortress', reason: 'Protect croissants from fearless pigeons' }
+        ]
+      },
+      {
+        id: 'zombie_corner_cafe',
+        category: 'Survival',
+        title: '24 hours barricaded inside a corner cafe during a zombie outbreak',
+        suggestions: [
+          { icon: '🧯', title: 'Heavy Espresso Machine Barricade', reason: 'Block the front glass door cleanly' },
+          { icon: '☕', title: 'Bottomless Cold Brew Tank', reason: 'Stay sharp through night watch shifts' },
+          { icon: '🍕', title: 'Pastry Case & Freezer Stock', reason: 'Croissants and paninis keep energy up' },
+          { icon: '🔋', title: 'Back-Office UPS & Radios', reason: 'Monitor emergency broadcasts silently' },
+          { icon: '🗺️', title: 'Alleyway Back-Exit Recon', reason: 'Always keep route B mapped out' },
+          { icon: '🎧', title: 'Low-Volume Lookout Protocol', reason: 'Zero loud speakers attracting the street' },
+          { icon: '⚡', title: 'Blinds Drawn & Tape Seal', reason: 'Block interior light after sundown' },
+          { icon: '🎲', title: 'Quiet Card Deck on Counter', reason: 'Keep calm between 2-hour watch rotations' }
+        ]
+      }
+    ];
+
+    // -----------------------------------------------------------------
+    // DOM References & Icons
+    // -----------------------------------------------------------------
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    const p1Chip = document.getElementById('p1-chip');
+    const p2Chip = document.getElementById('p2-chip');
+    const p1Avatar = document.getElementById('p1-avatar');
+    const p2Avatar = document.getElementById('p2-avatar');
+    const p1NameEl = document.getElementById('p1-name');
+    const p2NameEl = document.getElementById('p2-name');
+    const slotCounterEl = document.getElementById('slot-counter');
+    const oddsMiniEl = document.getElementById('odds-mini');
+    const soundBtn = document.getElementById('sound-btn');
+    const passScroll = document.getElementById('pass-scroll');
+    const composerDock = document.getElementById('composer-dock');
+
+    const ICONS = {
+      soundOn: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>',
+      soundOff: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>',
+      shuffle: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>',
+      edit: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>'
+    };
+
+    // -----------------------------------------------------------------
+    // Session & Draft State
+    // -----------------------------------------------------------------
+    let p1Id = 'local_player_1';
+    let p2Id = 'solo_player_2';
+    let p1Profile = { id: p1Id, displayName: 'Player 1' };
+    let p2Profile = { id: p2Id, displayName: 'Player 2' };
+
+    let gameState = createInitialState();
+    let draftItem = { icon: QUICK_ICONS[0], title: '', reason: '' };
+    let customOpen = false;
+    let customInputVal = '';
+    let lastLockedSlotIndex = -1;
+    let lastRenderedKey = '';
+
+    function pickRandomScenario(excludeId = null) {
+      const pool = excludeId ? SCENARIO_POOL.filter((s) => s.id !== excludeId) : SCENARIO_POOL;
+      const chosen = pool[Math.floor(Math.random() * pool.length)] || SCENARIO_POOL[0];
+      return { id: chosen.id, category: chosen.category, title: chosen.title };
+    }
+
+    function createInitialState() {
+      return {
+        turn: 1,
+        maxTurns: 6,
+        scenario: pickRandomScenario(),
+        slots: [],
+        status: 'drafting'
+      };
+    }
+
+    function normalizeState(raw) {
+      if (!raw || typeof raw !== 'object') return createInitialState();
+      const slots = Array.isArray(raw.slots)
+        ? raw.slots.slice(0, 6).map((s, idx) => ({
+            slotIndex: typeof s.slotIndex === 'number' ? s.slotIndex : idx,
+            playerId: s.playerId || (idx % 2 === 0 ? p1Id : p2Id),
+            playerName: s.playerName || (idx % 2 === 0 ? p1Profile.displayName : p2Profile.displayName),
+            icon: String(s.icon || '⚡'),
+            title: String(s.title || '').slice(0, 38),
+            reason: String(s.reason || '').slice(0, 70)
+          }))
+        : [];
+
+      const scenario =
+        raw.scenario && typeof raw.scenario === 'object' && raw.scenario.title
+          ? {
+              id: String(raw.scenario.id || 'custom'),
+              category: String(raw.scenario.category || 'Scenario'),
+              title: String(raw.scenario.title).slice(0, 110)
+            }
+          : (gameState?.scenario?.title ? gameState.scenario : pickRandomScenario());
+
+      const status = raw.status === 'completed' || slots.length >= 6 ? 'completed' : 'drafting';
+      const turn = status === 'completed' ? 6 : Math.min(6, slots.length + 1);
+
+      return {
+        turn,
+        maxTurns: 6,
+        scenario,
+        slots,
+        status
+      };
+    }
+
+    // -----------------------------------------------------------------
+    // Sound & Helpers
+    // -----------------------------------------------------------------
+    function syncSoundIcon() {
+      soundBtn.innerHTML = SoundFX.muted ? ICONS.soundOff : ICONS.soundOn;
+    }
+
+    soundBtn.addEventListener('click', () => {
+      SoundFX.toggleMute();
+      syncSoundIcon();
+      SoundFX.playTypewriterClick?.();
+    });
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getInitials(name) {
+      const parts = String(name || 'P').trim().split(/\s+/);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return (parts[0] || 'P').slice(0, 2).toUpperCase();
+    }
+
+    function extractPlayers(meta = GameBridge.state) {
+      const players = Array.isArray(meta?.players) ? meta.players : [];
+      const profiles = Array.isArray(meta?.playerProfiles) ? meta.playerProfiles : [];
+
+      p1Id = players[0] || 'local_player_1';
+      p2Id = players[1] || 'solo_player_2';
+      if (p1Id === p2Id) p2Id = 'solo_player_2';
+
+      const findProf = (uid, fallback) => {
+        const found = profiles.find((p) => p && p.id === uid);
+        return {
+          id: uid,
+          displayName: found?.displayName || found?.username || fallback
+        };
+      };
+
+      p1Profile = findProf(p1Id, 'Player 1');
+      p2Profile = findProf(p2Id, 'Player 2');
+
+      p1Avatar.textContent = getInitials(p1Profile.displayName);
+      p2Avatar.textContent = getInitials(p2Profile.displayName);
+      p1NameEl.textContent = p1Profile.displayName;
+      p2NameEl.textContent = p2Profile.displayName;
+    }
+
+    function isSoloMode() {
+      const meta = GameBridge.state || {};
+      return Boolean(
+        meta.isSolo ||
+          GameBridge.passAndPlay ||
+          p2Id === 'solo_player_2' ||
+          p1Id === p2Id
+      );
+    }
+
+    function getCurrentSlotOwnerId() {
+      return gameState.slots.length % 2 === 0 ? p1Id : p2Id;
+    }
+
+    function getActiveUserId() {
+      const meta = GameBridge.state || {};
+      if (isSoloMode()) {
+        return getCurrentSlotOwnerId();
+      }
+      return meta.myUserId || p1Id;
+    }
+
+    function isMyTurnNow() {
+      if (gameState.status === 'completed' || gameState.slots.length >= 6) return false;
+      if (GameBridge.state?.status === 'completed') return false;
+      if (isSoloMode()) return true;
+      const meta = GameBridge.state || {};
+      const expectedOwner = getCurrentSlotOwnerId();
+      const myId = meta.myUserId;
+      const turnId = meta.turnUserId || expectedOwner;
+      return !GameBridge.isLocked && myId === turnId;
+    }
+
+    function getPlayerName(uid) {
+      return uid === p1Id ? p1Profile.displayName : p2Profile.displayName;
+    }
+
+    function getOpponentId(uid) {
+      return uid === p1Id ? p2Id : p1Id;
+    }
+
+    function getScenarioSuggestions(scenario) {
+      const match = SCENARIO_POOL.find((s) => s.id === scenario?.id);
+      if (match) return match.suggestions;
+      // Fallback curated chips for custom scenarios
+      return [
+        { icon: '🔋', title: 'High-Capacity Power Bank', reason: 'Zero dead-battery emergencies all night' },
+        { icon: '🍕', title: 'Emergency Snack Stash', reason: 'High morale beats hunger every time' },
+        { icon: '🎧', title: 'Shared Aux & Earbuds', reason: 'Control the vibe regardless of chaos' },
+        { icon: '💳', title: 'R200 Contingency Fund', reason: 'Solves 80% of unexpected problems fast' },
+        { icon: '🗺️', title: 'Offline Backup Map', reason: 'Never get stranded if signal drops' },
+        { icon: '☕', title: 'Thermos of Hot Coffee', reason: 'Locks in focus during crunch hours' },
+        { icon: '🎲', title: 'Pocket Deck of Cards', reason: 'Turns waiting time into a tournament' },
+        { icon: '🧯', title: 'Multi-Tool & Duct Tape', reason: 'Fixes everything else on the spot' }
+      ];
+    }
+
+    // -----------------------------------------------------------------
+    // Duo Chemistry & Survival Odds Engine
+    // -----------------------------------------------------------------
+    function hashString(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function computeDuoOutcome(state) {
+      const slots = state.slots || [];
+      const uniqueIcons = new Set(slots.map((s) => s.icon)).size;
+      const withReasons = slots.filter((s) => String(s.reason || '').trim().length >= 6).length;
+
+      let utilityHits = 0;
+      let moraleHits = 0;
+      let chaosHits = 0;
+
+      const utilRe = /power|bank|charg|map|wifi|offline|cash|card|water|tape|tool|light|lantern|sock|jacket|poncho|alarm|backup|first|key|adapter|pass/i;
+      const moraleRe = /pizza|snack|coffee|tea|music|aux|playlist|headphone|game|card|pillow|blanket|chill|choc|waffle|ice|cream|snack|food|pie|braai/i;
+      const chaosRe = /delusion|raid|fort|binge|bingo|sneak|bribe|wild|run|sprint|secret|hide|escape|impromptu|vibe/i;
+
+      slots.forEach((s) => {
+        const blob = `${s.title} ${s.reason}`;
+        if (utilRe.test(blob)) utilityHits++;
+        if (moraleRe.test(blob)) moraleHits++;
+        if (chaosRe.test(blob)) chaosHits++;
+      });
+
+      const seedStr = `${state.scenario?.id || ''}|${slots.map((s) => s.title).join('|')}`;
+      const jitter = (hashString(seedStr) % 11) - 3; // -3..+7
+
+      let odds = 58 + uniqueIcons * 3 + withReasons * 2 + Math.min(4, utilityHits) * 3 + Math.min(3, moraleHits) * 2 + jitter;
+      odds = Math.max(54, Math.min(98, Math.round(odds)));
+
+      let archetype = 'Balanced Operators';
+      let subtitle = 'Clean split between cold logic and shared morale.';
+
+      if (utilityHits >= 4 && moraleHits <= 1) {
+        archetype = 'Tactical Over-Preparers';
+        subtitle = 'Zero loose ends. Built like an emergency response unit.';
+      } else if (moraleHits >= 4 && utilityHits <= 1) {
+        archetype = 'Comfort-First Survivors';
+        subtitle = 'Might miss an exit, but nobody goes hungry or bored.';
+      } else if (chaosHits >= 2 && odds >= 78) {
+        archetype = 'Chaotic Problem-Solvers';
+        subtitle = 'Unorthodox draft picks that somehow lock into place.';
+      } else if (odds >= 90) {
+        archetype = 'Unshakeable Sync Unit';
+        subtitle = 'Complementary picks across every single slot.';
+      } else if (uniqueIcons >= 5 && utilityHits >= 2 && moraleHits >= 2) {
+        archetype = 'Zero-Panic Duo';
+        subtitle = 'Practical gear backed by steady vibes.';
+      } else if (odds < 70) {
+        archetype = 'Pure Improvisers';
+        subtitle = 'Thin margins, high confidence, riding on luck.';
+      } else {
+        archetype = 'All-Terrain Partners';
+        subtitle = 'Every gap covered before things could go sideways.';
+      }
+
+      return { survivalOdds: odds, archetype, subtitle };
+    }
+
+    // -----------------------------------------------------------------
+    // Emerald & Cyan Particle Burst
+    // -----------------------------------------------------------------
+    const particles = [];
+    let rafId = null;
+
+    function resizeFxCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      fxCanvas.width = Math.floor(window.innerWidth * dpr);
+      fxCanvas.height = Math.floor(window.innerHeight * dpr);
+      fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeFxCanvas);
+    resizeFxCanvas();
+
+    function spawnCompletionParticles() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const cx = w * 0.5;
+      const cy = h * 0.42;
+      const palette = ['#10b981', '#34d399', '#38bdf8', '#7dd3fc', '#f4f6f9'];
+
+      for (let i = 0; i < 48; i++) {
+        const angle = (Math.PI * 2 * i) / 48 + (Math.random() - 0.5) * 0.25;
+        const speed = 2.6 + Math.random() * 5.2;
+        particles.push({
+          x: cx + (Math.random() - 0.5) * 32,
+          y: cy + (Math.random() - 0.5) * 20,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.6,
+          size: 3 + Math.random() * 4,
+          color: palette[i % palette.length],
+          alpha: 1,
+          decay: 0.014 + Math.random() * 0.012,
+          rot: Math.random() * Math.PI,
+          vRot: (Math.random() - 0.5) * 0.16,
+          rect: i % 2 === 0
+        });
+      }
+
+      if (!rafId) {
+        rafId = requestAnimationFrame(stepParticles);
+      }
+    }
+
+    function stepParticles() {
+      fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.14;
+        p.vx *= 0.985;
+        p.rot += p.vRot;
+        p.alpha -= p.decay;
+
+        if (p.alpha <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        fxCtx.save();
+        fxCtx.globalAlpha = Math.max(0, p.alpha);
+        fxCtx.translate(p.x, p.y);
+        fxCtx.rotate(p.rot);
+        fxCtx.fillStyle = p.color;
+        if (p.rect) {
+          fxCtx.fillRect(-p.size / 2, -p.size / 3, p.size, (p.size * 2) / 3);
+        } else {
+          fxCtx.beginPath();
+          fxCtx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+          fxCtx.fill();
+        }
+        fxCtx.restore();
+      }
+
+      if (particles.length > 0) {
+        rafId = requestAnimationFrame(stepParticles);
+      } else {
+        rafId = null;
+        fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // 16:9 Snapshot Generator (SnapshotRenderer.js?v=15 + Built-in Fallback)
+    // -----------------------------------------------------------------
+    function generateSnapshotCanvas(opts) {
+      if (SharedSnapshotRenderer && typeof SharedSnapshotRenderer.renderSnapshot === 'function') {
+        try {
+          return SharedSnapshotRenderer.renderSnapshot(opts);
+        } catch (err) {
+          console.warn('[CoOpDraft] SharedSnapshotRenderer fallback:', err);
+        }
+      }
+      return renderFallbackSnapshotCanvas(opts);
+    }
+
+    function renderFallbackSnapshotCanvas(opts = {}) {
+      const W = 640;
+      const H = 360;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return canvas;
+
+      const accent = opts.accentColor || '#10b981';
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, opts.bgStart || '#111826');
+      bgGrad.addColorStop(1, opts.bgEnd || '#090d14');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      const x = 34;
+      const y = 28;
+      const w = W - 68;
+      const h = H - 56;
+      const r = 18;
+
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      ctx.fillStyle = '#0e141f';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+
+      ctx.fillStyle = accent;
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(opts.title || 'CO-OP DRAFT'), 58, 56);
+
+      ctx.fillStyle = '#d4d4d8';
+      ctx.font = '700 12px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(String(opts.badgeText || ''), W - 58, 56);
+
+      const maxTextW = W - 116;
+      const words = String(opts.promptText || '').split(/\s+/);
+      const lines = [];
+      let cur = '';
+      ctx.font = '700 20px -apple-system, BlinkMacSystemFont, sans-serif';
+      for (const word of words) {
+        const test = cur ? `${cur} ${word}` : word;
+        if (ctx.measureText(test).width <= maxTextW) {
+          cur = test;
+        } else {
+          if (cur) lines.push(cur);
+          cur = word;
+          if (lines.length === 3) break;
+        }
+      }
+      if (cur && lines.length < 3) lines.push(cur);
+
+      ctx.fillStyle = '#f4f6f9';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      let ty = 104;
+      lines.forEach((line) => {
+        ctx.fillText(line, 58, ty);
+        ty += 28;
+      });
+
+      if (opts.subText) {
+        ctx.fillStyle = accent;
+        ctx.font = '600 14px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(String(opts.subText).slice(0, 62), 58, ty + 10);
+      }
+
+      if (typeof opts.progressRatio === 'number') {
+        const ratio = Math.max(0, Math.min(1, opts.progressRatio));
+        const bx = 58;
+        const by = H - 64;
+        const bw = W - 116;
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(bx, by, bw, 8);
+        ctx.fillStyle = accent;
+        ctx.fillRect(bx, by, Math.max(8, Math.round(bw * ratio)), 8);
+      }
+
+      return canvas;
+    }
+
+    // -----------------------------------------------------------------
+    // UI Rendering
+    // -----------------------------------------------------------------
+    function renderTopBar() {
+      const completed = gameState.status === 'completed' || gameState.slots.length >= 6;
+      const activeSlotOwner = getCurrentSlotOwnerId();
+
+      p1Chip.classList.toggle('is-turn', !completed && activeSlotOwner === p1Id);
+      p1Chip.classList.toggle('inactive', !completed && activeSlotOwner !== p1Id);
+      p2Chip.classList.toggle('is-turn', !completed && activeSlotOwner === p2Id);
+      p2Chip.classList.toggle('inactive', !completed && activeSlotOwner !== p2Id);
+
+      const filledCount = gameState.slots.length;
+      const displayNum = completed ? 6 : Math.min(6, filledCount + 1);
+      slotCounterEl.textContent = `${String(displayNum).padStart(2, '0')}/06`;
+
+      if (completed) {
+        const outcome = computeDuoOutcome(gameState);
+        oddsMiniEl.textContent = `${outcome.survivalOdds}%`;
+        oddsMiniEl.classList.remove('hidden-el');
+      } else {
+        oddsMiniEl.classList.add('hidden-el');
+      }
+    }
+
+    function renderLoadoutGridHTML() {
+      const completed = gameState.status === 'completed' || gameState.slots.length >= 6;
+      const activeSlotIdx = completed ? -1 : gameState.slots.length;
+
+      // Grid visual order: DOM items 0..5 placed in 2 columns:
+      // Col 1 = Slots 1, 3, 5 (indices 0, 2, 4 -> P1)
+      // Col 2 = Slots 2, 4, 6 (indices 1, 3, 5 -> P2)
+      const cellsHtml = Array.from({ length: 6 }, (_, idx) => {
+        const slot = gameState.slots[idx];
+        const isP1 = idx % 2 === 0;
+        const ownerClass = isP1 ? 'p1' : 'p2';
+        const slotLabel = String(idx + 1).padStart(2, '0');
+
+        if (slot) {
+          const justLockedClass = idx === lastLockedSlotIndex ? 'just-locked' : '';
+          return `
+            <div class="slot-card filled ${ownerClass} ${justLockedClass}">
+              <div class="slot-top">
+                <span class="slot-num mono">${slotLabel}</span>
+                <span class="slot-emoji">${escapeHtml(slot.icon)}</span>
+              </div>
+              <div class="slot-body">
+                <div class="slot-title">${escapeHtml(slot.title)}</div>
+                ${slot.reason ? `<div class="slot-reason">${escapeHtml(slot.reason)}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }
+
+        const isActiveTarget = idx === activeSlotIdx;
+        const ownerName = isP1 ? p1Profile.displayName : p2Profile.displayName;
+        return `
+          <div class="slot-card ${isActiveTarget ? 'active-target' : ''}">
+            <div class="slot-top">
+              <span class="slot-num mono">${slotLabel}</span>
+            </div>
+            <div class="slot-body">
+              <div class="slot-placeholder">${isActiveTarget ? `${escapeHtml(ownerName)} picking` : 'Open slot'}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="grid-header-row">
+          <div class="col-owner"><span class="owner-dot p1"></span><span>${escapeHtml(p1Profile.displayName)}</span></div>
+          <div class="col-owner"><span class="owner-dot p2"></span><span>${escapeHtml(p2Profile.displayName)}</span></div>
+        </div>
+        <div class="loadout-grid">
+          ${cellsHtml}
+        </div>
+      `;
+    }
+
+    function renderUI() {
+      renderTopBar();
+
+      const completed = gameState.status === 'completed' || gameState.slots.length >= 6;
+      const myTurn = isMyTurnNow();
+      const canEditScenario = gameState.slots.length === 0 && myTurn && !completed;
+      const nextSlotNum = Math.min(6, gameState.slots.length + 1);
+      const outcome = completed ? computeDuoOutcome(gameState) : null;
+
+      if (!canEditScenario) {
+        customOpen = false;
+      }
+
+      const renderKey = `${gameState.status}_${gameState.slots.length}_${gameState.scenario?.id}_${gameState.scenario?.title}_${myTurn}_${customOpen}`;
+      const shouldUpdateBody = renderKey !== lastRenderedKey;
+
+      if (shouldUpdateBody) {
+        lastRenderedKey = renderKey;
+
+        passScroll.innerHTML = `
+          <section class="scenario-card">
+            <div class="scenario-meta-row">
+              <span class="category-pill">${escapeHtml(gameState.scenario?.category || 'Scenario')}</span>
+              ${canEditScenario ? `
+                <div class="scenario-actions">
+                  <button type="button" class="mini-pill-btn" id="shuffle-btn">
+                    ${ICONS.shuffle}
+                    <span>Shuffle</span>
+                  </button>
+                  <button type="button" class="mini-pill-btn ${customOpen ? 'active' : ''}" id="custom-toggle-btn">
+                    ${ICONS.edit}
+                    <span>Custom Scenario</span>
+                  </button>
+                </div>
+              ` : (completed ? `
+                <span class="pass-code-tag mono">Locked</span>
+              ` : '')}
+            </div>
+            <h1 class="scenario-title">${escapeHtml(gameState.scenario?.title || '')}</h1>
+            ${canEditScenario && customOpen ? `
+              <div class="custom-scenario-box">
+                <div class="custom-row">
+                  <input
+                    type="text"
+                    class="tactical-input"
+                    id="custom-scenario-input"
+                    maxlength="95"
+                    autocomplete="off"
+                    placeholder="Write your own scenario..."
+                    value="${escapeHtml(customInputVal)}"
+                  />
+                  <button type="button" class="btn-sm-primary" id="apply-custom-btn" ${customInputVal.trim() ? '' : 'disabled'}>Set</button>
+                </div>
+              </div>
+            ` : ''}
+          </section>
+
+          ${completed && outcome ? `
+            <section class="result-card">
+              <div class="result-left">
+                <span class="result-kicker">Duo Chemistry</span>
+                <div class="result-archetype">${escapeHtml(outcome.archetype)}</div>
+                <div class="result-sub">${escapeHtml(outcome.subtitle)}</div>
+              </div>
+              <div class="odds-badge">
+                <span class="odds-value mono">${outcome.survivalOdds}%</span>
+                <span class="odds-label">Survival</span>
+              </div>
+            </section>
+          ` : ''}
+
+          <div class="perforation" aria-hidden="true"></div>
+
+          ${renderLoadoutGridHTML()}
+        `;
+
+        if (canEditScenario) {
+          bindScenarioControls();
+        }
+      }
+
+      renderComposerDock(completed, myTurn, nextSlotNum);
+    }
+
+    function bindScenarioControls() {
+      const shuffleBtn = document.getElementById('shuffle-btn');
+      const customToggleBtn = document.getElementById('custom-toggle-btn');
+      const customInput = document.getElementById('custom-scenario-input');
+      const applyCustomBtn = document.getElementById('apply-custom-btn');
+
+      shuffleBtn?.addEventListener('click', () => {
+        SoundFX.playCardShuffle?.();
+        gameState.scenario = pickRandomScenario(gameState.scenario?.id);
+        customOpen = false;
+        draftItem = { icon: QUICK_ICONS[0], title: '', reason: '' };
+        lastRenderedKey = '';
+        renderUI();
+      });
+
+      customToggleBtn?.addEventListener('click', () => {
+        SoundFX.playTypewriterClick?.();
+        customOpen = !customOpen;
+        if (customOpen && !customInputVal) {
+          customInputVal = '';
+        }
+        lastRenderedKey = '';
+        renderUI();
+        if (customOpen) {
+          requestAnimationFrame(() => document.getElementById('custom-scenario-input')?.focus());
+        }
+      });
+
+      customInput?.addEventListener('input', () => {
+        SoundFX.playTypewriterClick?.();
+        customInputVal = customInput.value;
+        if (applyCustomBtn) applyCustomBtn.disabled = !customInputVal.trim();
+      });
+
+      customInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && customInputVal.trim()) {
+          e.preventDefault();
+          applyCustomBtn?.click();
+        }
+      });
+
+      applyCustomBtn?.addEventListener('click', () => {
+        const clean = customInputVal.trim().slice(0, 95);
+        if (!clean) return;
+        SoundFX.playFlagLock?.();
+        gameState.scenario = {
+          id: `custom_${Date.now()}`,
+          category: 'Custom',
+          title: clean
+        };
+        customOpen = false;
+        customInputVal = '';
+        draftItem = { icon: QUICK_ICONS[0], title: '', reason: '' };
+        lastRenderedKey = '';
+        renderUI();
+      });
+    }
+
+    function renderComposerDock(completed, myTurn, nextSlotNum) {
+      if (completed) {
+        composerDock.innerHTML = '';
+        composerDock.classList.add('hidden-el');
+        return;
+      }
+
+      composerDock.classList.remove('hidden-el');
+
+      if (!myTurn) {
+        const waitingForName = getPlayerName(getCurrentSlotOwnerId());
+        composerDock.innerHTML = `
+          <div class="status-dock">Waiting for ${escapeHtml(waitingForName)} · Slot ${String(nextSlotNum).padStart(2, '0')}/06</div>
+        `;
+        return;
+      }
+
+      const draftedTitles = new Set(
+        gameState.slots.map((s) => String(s.title || '').trim().toLowerCase())
+      );
+      const unusedSuggestions = getScenarioSuggestions(gameState.scenario).filter(
+        (sug) => !draftedTitles.has(sug.title.trim().toLowerCase())
+      );
+
+      composerDock.innerHTML = `
+        <div class="icon-strip" id="icon-strip">
+          ${QUICK_ICONS.map((ic) => `
+            <button type="button" class="emoji-btn ${draftItem.icon === ic ? 'selected' : ''}" data-icon="${ic}" aria-label="Select ${ic}">${ic}</button>
+          `).join('')}
+        </div>
+
+        <div class="composer-inputs">
+          <div class="title-input-wrap">
+            <div class="active-icon-preview" id="active-icon-preview">${escapeHtml(draftItem.icon)}</div>
+            <div class="input-with-count">
+              <input
+                type="text"
+                class="tactical-input"
+                id="item-title-input"
+                maxlength="38"
+                autocomplete="off"
+                placeholder="Item or survival rule"
+                value="${escapeHtml(draftItem.title)}"
+              />
+              <span class="char-count mono" id="title-count">${draftItem.title.length}/38</span>
+            </div>
+          </div>
+
+          <div class="reason-input-wrap">
+            <input
+              type="text"
+              class="tactical-input"
+              id="item-reason-input"
+              maxlength="70"
+              autocomplete="off"
+              placeholder="1-line reason"
+              value="${escapeHtml(draftItem.reason)}"
+            />
+            <span class="char-count mono" id="reason-count">${draftItem.reason.length}/70</span>
+          </div>
+        </div>
+
+        ${unusedSuggestions.length > 0 ? `
+          <div class="suggestions-rail" id="suggestions-rail">
+            ${unusedSuggestions.map((sug, idx) => {
+              const isSelected = draftItem.title.trim().toLowerCase() === sug.title.toLowerCase();
+              return `
+                <button type="button" class="sug-chip ${isSelected ? 'selected' : ''}" data-sug-idx="${idx}">
+                  <span>${escapeHtml(sug.icon)}</span>
+                  <span>${escapeHtml(sug.title)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+
+        <button type="button" class="primary-cta" id="lock-pick-btn" ${draftItem.title.trim() ? '' : 'disabled'}>
+          Lock Pick (Slot ${nextSlotNum}/6)
+        </button>
+      `;
+
+      bindComposerHandlers(unusedSuggestions);
+    }
+
+    function bindComposerHandlers(unusedSuggestions) {
+      const iconStrip = document.getElementById('icon-strip');
+      const iconPreview = document.getElementById('active-icon-preview');
+      const titleInput = document.getElementById('item-title-input');
+      const reasonInput = document.getElementById('item-reason-input');
+      const titleCount = document.getElementById('title-count');
+      const reasonCount = document.getElementById('reason-count');
+      const sugRail = document.getElementById('suggestions-rail');
+      const lockBtn = document.getElementById('lock-pick-btn');
+
+      const syncDockButtons = () => {
+        if (iconPreview) iconPreview.textContent = draftItem.icon;
+        if (titleCount) titleCount.textContent = `${draftItem.title.length}/38`;
+        if (reasonCount) reasonCount.textContent = `${draftItem.reason.length}/70`;
+        if (lockBtn) lockBtn.disabled = draftItem.title.trim().length === 0;
+
+        iconStrip?.querySelectorAll('.emoji-btn').forEach((btn) => {
+          btn.classList.toggle('selected', btn.getAttribute('data-icon') === draftItem.icon);
+        });
+
+        sugRail?.querySelectorAll('.sug-chip').forEach((chip) => {
+          const idx = Number(chip.getAttribute('data-sug-idx'));
+          const sug = unusedSuggestions[idx];
+          const match = sug && draftItem.title.trim().toLowerCase() === sug.title.toLowerCase();
+          chip.classList.toggle('selected', Boolean(match));
+        });
+      };
+
+      iconStrip?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.emoji-btn');
+        if (!btn) return;
+        SoundFX.playTypewriterClick?.();
+        draftItem.icon = btn.getAttribute('data-icon') || QUICK_ICONS[0];
+        syncDockButtons();
+      });
+
+      titleInput?.addEventListener('input', () => {
+        SoundFX.playTypewriterClick?.();
+        draftItem.title = titleInput.value.slice(0, 38);
+        syncDockButtons();
+      });
+
+      reasonInput?.addEventListener('input', () => {
+        SoundFX.playTypewriterClick?.();
+        draftItem.reason = reasonInput.value.slice(0, 70);
+        syncDockButtons();
+      });
+
+      sugRail?.addEventListener('click', (e) => {
+        const chip = e.target.closest('.sug-chip');
+        if (!chip) return;
+        const idx = Number(chip.getAttribute('data-sug-idx'));
+        const sug = unusedSuggestions[idx];
+        if (!sug) return;
+
+        SoundFX.playTypewriterClick?.();
+        draftItem = {
+          icon: sug.icon,
+          title: sug.title.slice(0, 38),
+          reason: sug.reason.slice(0, 70)
+        };
+        if (titleInput) titleInput.value = draftItem.title;
+        if (reasonInput) reasonInput.value = draftItem.reason;
+        syncDockButtons();
+      });
+
+      lockBtn?.addEventListener('click', lockCurrentPick);
+    }
+
+    // -----------------------------------------------------------------
+    // Turn Commit Flow (Slots 1-5 -> Active, Slot 6 -> Completed)
+    // -----------------------------------------------------------------
+    function lockCurrentPick() {
+      if (!isMyTurnNow()) return;
+      const cleanTitle = draftItem.title.trim().slice(0, 38);
+      if (!cleanTitle) return;
+
+      const cleanReason = draftItem.reason.trim().slice(0, 70);
+      const slotIndex = gameState.slots.length;
+      if (slotIndex >= 6) return;
+
+      const activeId = getActiveUserId();
+      const playerName = getPlayerName(activeId);
+      const oppId = getOpponentId(activeId);
+      const oppName = getPlayerName(oppId);
+
+      const newSlot = {
+        slotIndex,
+        playerId: activeId,
+        playerName,
+        icon: draftItem.icon || '⚡',
+        title: cleanTitle,
+        reason: cleanReason
+      };
+
+      const nextSlots = [...gameState.slots, newSlot];
+      const isFinalPick = nextSlots.length === 6;
+
+      const nextState = {
+        turn: isFinalPick ? 6 : nextSlots.length + 1,
+        maxTurns: 6,
+        scenario: { ...gameState.scenario },
+        slots: nextSlots,
+        status: isFinalPick ? 'completed' : 'drafting'
+      };
+
+      lastLockedSlotIndex = slotIndex;
+      gameState = nextState;
+      draftItem = { icon: QUICK_ICONS[0], title: '', reason: '' };
+      customOpen = false;
+      lastRenderedKey = '';
+
+      if (isFinalPick) {
+        const outcome = computeDuoOutcome(nextState);
+        SoundFX.playSyncChime?.();
+        spawnCompletionParticles();
+
+        const snapCanvas = generateSnapshotCanvas({
+          bgStart: '#121a28',
+          bgEnd: '#090d14',
+          accentColor: '#10b981',
+          title: 'CO-OP DRAFT',
+          badgeText: `${outcome.survivalOdds}% SURVIVAL`,
+          promptText: outcome.archetype,
+          subText: nextState.scenario.title,
+          leftPill: `${p1Profile.displayName} (3)`,
+          rightPill: `${p2Profile.displayName} (3)`,
+          progressRatio: 1
+        });
+
+        GameBridge.commitTurn({
+          lastMove: {
+            type: 'COMPLETE_DRAFT',
+            slotIndex,
+            item: newSlot,
+            survivalOdds: outcome.survivalOdds,
+            archetype: outcome.archetype
+          },
+          currentState: nextState,
+          nextTurnUserId: oppId,
+          status: 'completed',
+          winnerId: 'draw',
+          canvas: snapCanvas
+        });
+      } else {
+        SoundFX.playFlagLock?.();
+
+        const snapCanvas = generateSnapshotCanvas({
+          bgStart: '#121a28',
+          bgEnd: '#090d14',
+          accentColor: slotIndex % 2 === 0 ? '#10b981' : '#38bdf8',
+          title: 'CO-OP DRAFT',
+          badgeText: `SLOT ${nextSlots.length}/6`,
+          promptText: nextState.scenario.title,
+          subText: `${newSlot.icon} ${newSlot.title} — ${playerName}`,
+          leftPill: nextState.scenario.category,
+          rightPill: `Next: ${oppName}`,
+          progressRatio: nextSlots.length / 6
+        });
+
+        GameBridge.commitTurn({
+          lastMove: {
+            type: 'DRAFT_SLOT',
+            slotIndex,
+            item: newSlot
+          },
+          currentState: nextState,
+          nextTurnUserId: oppId,
+          status: 'active',
+          winnerId: null,
+          canvas: snapCanvas
+        });
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // GameBridge Integration
+    // -----------------------------------------------------------------
+    GameBridge.init({
+      onInit(state) {
+        syncSoundIcon();
+        extractPlayers(state);
+        gameState = normalizeState(state.currentState);
+        lastLockedSlotIndex = -1;
+        lastRenderedKey = '';
+        renderUI();
+      },
+
+      onRenderState(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        lastRenderedKey = '';
+        renderUI();
+      },
+
+      async onAnimateMove(lastMove) {
+        if (!lastMove) return;
+        if (typeof lastMove.slotIndex === 'number') {
+          lastLockedSlotIndex = lastMove.slotIndex;
+        }
+        if (lastMove.type === 'COMPLETE_DRAFT') {
+          SoundFX.playSyncChime?.();
+          spawnCompletionParticles();
+          await new Promise((r) => setTimeout(r, 420));
+        } else if (lastMove.type === 'DRAFT_SLOT') {
+          SoundFX.playFlagLock?.();
+          await new Promise((r) => setTimeout(r, 260));
+        }
+      },
+
+      onUnlockControls(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        draftItem = { icon: QUICK_ICONS[0], title: '', reason: '' };
+        lastRenderedKey = '';
+        renderUI();
+      },
+
+      onSpectateMode(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        lastRenderedKey = '';
+        renderUI();
+      }
+    });
+  </script>
+</body>
+</html>

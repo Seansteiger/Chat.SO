@@ -11,6 +11,7 @@
 import type * as auth_email from "../auth_email.js";
 import type * as circles from "../circles.js";
 import type * as files from "../files.js";
+import type * as games from "../games.js";
 import type * as messages from "../messages.js";
 import type * as polls from "../polls.js";
 import type * as push from "../push.js";
@@ -28,6 +29,7 @@ declare const fullApi: ApiFromModules<{
   auth_email: typeof auth_email;
   circles: typeof circles;
   files: typeof files;
+  games: typeof games;
   messages: typeof messages;
   polls: typeof polls;
   push: typeof push;

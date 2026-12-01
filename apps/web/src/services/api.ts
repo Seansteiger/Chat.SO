@@ -6,8 +6,10 @@ import {
   SignUploadUrlResponse,
   UserProfile,
   MessageDto,
+  GameType,
 } from '@chatso/shared';
 import { convex, api as convexApi } from '../convex.js';
+import { offlineStore } from './offlineStore.js';
 
 let currentToken = localStorage.getItem('chatso_token') || '';
 
@@ -36,6 +38,7 @@ export function formatConvexUser(user: any): UserProfile {
     sendReadReceipts: user.sendReadReceipts !== false,
     sendTypingIndicators: user.sendTypingIndicators !== false,
     allowCalls: user.allowCalls !== false,
+    botUnlocks: user.botUnlocks || {},
     lastSeenAt: new Date(user.lastSeenAt || Date.now()).toISOString(),
     createdAt: new Date(user._creationTime || user.createdAt || Date.now()).toISOString(),
   };
@@ -64,9 +67,33 @@ export function formatConvexMessage(m: any): MessageDto {
     isPinned: m.isPinned,
     voiceDuration: m.voiceDuration,
     pollId: m.pollId,
+    messageType: m.message_type || m.messageType || undefined,
+    matchId: m.match_id || m.matchId || undefined,
     reactions: m.reactions || [],
     createdAt: new Date(m.createdAt).toISOString(),
   };
+}
+
+/** Fetches contacted users from Convex and falls back to offlineStore on network failure. */
+async function fetchContactedUsersWithFallback(throwWhenUncached: boolean): Promise<{ users: UserProfile[] }> {
+  const cachedUser = offlineStore.getUser();
+  let userId = cachedUser?.id || '';
+  try {
+    const me = await api.getMe();
+    userId = me.user.id;
+    const users = await convex.query(convexApi.users.listContactedUsers, {
+      currentUserId: userId as any,
+    });
+    const formatted = users.map(formatConvexUser);
+    offlineStore.saveContacts(userId, formatted);
+    return { users: formatted };
+  } catch (err) {
+    const cached = userId ? offlineStore.getContacts(userId) : [];
+    if (!throwWhenUncached || cached.length > 0 || cachedUser) {
+      return { users: cached };
+    }
+    throw err;
+  }
 }
 
 export const api = {
@@ -145,9 +172,23 @@ export const api = {
 
   getMe: async () => {
     if (!currentToken) throw new Error('Not logged in');
-    const user = await convex.query(convexApi.users.getMe, { sessionToken: currentToken });
-    if (!user) throw new Error('User not found');
-    return { user: formatConvexUser(user) };
+    let user: any;
+    try {
+      user = await convex.query(convexApi.users.getMe, { sessionToken: currentToken });
+    } catch (err) {
+      const cachedUser = offlineStore.getUser();
+      if (cachedUser) {
+        return { user: cachedUser };
+      }
+      throw err;
+    }
+    if (!user) {
+      offlineStore.saveUser(null);
+      throw new Error('User not found');
+    }
+    const formatted = formatConvexUser(user);
+    offlineStore.saveUser(formatted);
+    return { user: formatted };
   },
 
   logout: async () => {
@@ -159,25 +200,9 @@ export const api = {
     }
   },
 
-  getUsers: async () => {
-    try {
-      const me = await api.getMe();
-      const users = await convex.query(convexApi.users.listContactedUsers, {
-        currentUserId: me.user.id as any,
-      });
-      return { users: users.map(formatConvexUser) };
-    } catch {
-      return { users: [] };
-    }
-  },
+  getUsers: async () => fetchContactedUsersWithFallback(false),
 
-  getContactedUsers: async () => {
-    const me = await api.getMe();
-    const users = await convex.query(convexApi.users.listContactedUsers, {
-      currentUserId: me.user.id as any,
-    });
-    return { users: users.map(formatConvexUser) };
-  },
+  getContactedUsers: async () => fetchContactedUsersWithFallback(true),
 
   searchUsers: async (queryStr: string) => {
     try {
@@ -283,6 +308,8 @@ export const api = {
     isSilent?: boolean;
     voiceDuration?: number;
     pollId?: string;
+    messageType?: 'text' | 'game_turn' | string;
+    matchId?: string;
   }) => {
     return await convex.mutation(convexApi.messages.sendMessage, {
       conversationId: params.conversationId as any,
@@ -297,6 +324,8 @@ export const api = {
       isSilent: params.isSilent,
       voiceDuration: params.voiceDuration,
       pollId: params.pollId as any,
+      message_type: params.messageType,
+      match_id: params.matchId as any,
     });
   },
 
@@ -390,4 +419,80 @@ export const api = {
       { urls: 'stun:stun1.l.google.com:19302' },
     ],
   }),
+
+  // Mini-Games
+  createGameMatch: async (params: {
+    chatId: string;
+    conversationId?: string;
+    circleId?: string;
+    gameType: GameType;
+    creatorId: string;
+    opponentId?: string;
+    isSilent?: boolean;
+    matchMode?: 'pvp' | 'bot';
+    botDifficulty?: string;
+  }) => {
+    return await convex.mutation(convexApi.games.createMatch, {
+      chatId: params.chatId,
+      conversationId: params.conversationId as any,
+      circleId: params.circleId as any,
+      gameType: params.gameType,
+      creatorId: params.creatorId as any,
+      opponentId: params.opponentId,
+      isSilent: params.isSilent,
+      matchMode: params.matchMode,
+      botDifficulty: params.botDifficulty,
+    });
+  },
+
+  syncBotUnlocks: async (userId: string, botUnlocks: Record<string, number>) => {
+    try {
+      return await convex.mutation(convexApi.games.syncBotUnlocks, {
+        userId: userId as any,
+        botUnlocks,
+      });
+    } catch {
+      return null;
+    }
+  },
+
+  submitGameTurn: async (params: {
+    matchId: string;
+    userId: string;
+    lastMove: any;
+    currentState: any;
+    nextTurnUserId?: string | null;
+    status?: 'active' | 'completed' | 'abandoned';
+    winnerId?: string | null;
+    previewImage?: string | null;
+    postMessageToChat?: boolean;
+    expectedTurnNumber?: number;
+  }) => {
+    return await convex.mutation(convexApi.games.submitTurn, {
+      matchId: params.matchId as any,
+      userId: params.userId,
+      lastMove: params.lastMove,
+      currentState: params.currentState,
+      nextTurnUserId: params.nextTurnUserId ?? undefined,
+      status: params.status,
+      winnerId: params.winnerId ?? undefined,
+      previewImage: params.previewImage ?? undefined,
+      postMessageToChat: params.postMessageToChat,
+      expectedTurnNumber: params.expectedTurnNumber,
+    });
+  },
+
+  getGameMatch: async (matchId?: string) => {
+    if (!matchId) return null;
+    return await convex.query(convexApi.games.getMatch, {
+      matchId: matchId as any,
+    });
+  },
+
+  rematchGame: async (matchId: string, userId: string) => {
+    return await convex.mutation(convexApi.games.rematch, {
+      matchId: matchId as any,
+      userId: userId as any,
+    });
+  },
 };

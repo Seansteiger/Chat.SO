@@ -5,6 +5,7 @@ import { StatusTicks } from './StatusTicks.js';
 import { uploadFileDirectly, DirectUploadResult } from '../services/uploader.js';
 import { api } from '../services/api.js';
 import { convex, api as convexApi } from '../convex.js';
+import { isNetworkOnline } from '../services/offlineSync.js';
 import {
   Phone,
   PhoneIncoming,
@@ -35,15 +36,25 @@ import {
   ShieldCheck,
   Smile,
   Plus,
+  Gamepad2,
 } from 'lucide-react';
-import { MarkdownText } from './MarkdownText.js';
+import { MarkdownText, isEmojiOnlyMessage } from './MarkdownText.js';
 import { VoiceNotePlayer } from './VoiceNotePlayer.js';
 import { PollCard } from './PollCard.js';
 import { ContextDrawer } from './ContextDrawer.js';
 import { CreatePollModal } from './CreatePollModal.js';
 import { Emoji } from './Emoji.js';
 import { EmojiPickerDrawer } from './EmojiPickerDrawer.js';
+import { TelegramStickerMessage } from './TelegramStickerMessage.js';
+import { isStickerMessage, STICKER_MIME, StickerItem } from '../constants/stickerPacks.js';
 import { useEmojiSet } from '../hooks/useEmojiSet.js';
+import { GameLauncherTray, GameLaunchOptions } from './GameLauncherTray.js';
+import { GameMessageCard } from './GameMessageCard.js';
+import { GameModal } from './GameModal.js';
+import { GameType } from '@chatso/shared';
+import { offlineStore } from '../services/offlineStore.js';
+import { SwipeableMessage } from './SwipeableMessage.js';
+import { MessageActionSheet } from './MessageActionSheet.js';
 
 interface MainChatProps {
   peer: UserProfile;
@@ -88,6 +99,8 @@ export const MainChat: React.FC<MainChatProps> = ({
   const [inputText, setInputText] = useState('');
   const [isSilent, setIsSilent] = useState(false);
   const [replyingTo, setReplyingTo] = useState<MessageDto | null>(null);
+  const [actionSheetMsg, setActionSheetMsg] = useState<MessageDto | null>(null);
+  const [copiedToast, setCopiedToast] = useState(false);
 
   // In-chat search
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -105,6 +118,64 @@ export const MainChat: React.FC<MainChatProps> = ({
   const [reactingMessageId, setReactingMessageId] = useState<string | null>(null);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
   const attachMenuRef = useRef<HTMLDivElement>(null);
+
+  // iMessage GamePigeon Mini-Games
+  const [isGameTrayOpen, setIsGameTrayOpen] = useState(false);
+  const [activeGameMatchId, setActiveGameMatchId] = useState<string | null>(null);
+  const [isCreatingGame, setIsCreatingGame] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() => isNetworkOnline());
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleOpenTray = () => setIsGameTrayOpen(true);
+    window.addEventListener('chatso:open-game-tray', handleOpenTray);
+    return () => window.removeEventListener('chatso:open-game-tray', handleOpenTray);
+  }, []);
+
+  const handleSelectGame = async (gameType: GameType, options?: GameLaunchOptions) => {
+    if (!currentUser?.id || !peer?.id || isCreatingGame || !isNetworkOnline()) return;
+    try {
+      setIsCreatingGame(true);
+      let targetConvId = conversationId;
+      if (!targetConvId) {
+        const conv = await api.getOrCreateConversation(currentUser.id, peer.id);
+        targetConvId = (conv as any)?._id || (conv as any)?.id;
+      }
+      if (!targetConvId) {
+        throw new Error('Conversation could not be established');
+      }
+
+      const match = await api.createGameMatch({
+        chatId: targetConvId,
+        conversationId: targetConvId,
+        gameType,
+        creatorId: currentUser.id,
+        opponentId: peer.id,
+        isSilent,
+        matchMode: isSelfVault ? (options?.matchMode || 'pvp') : undefined,
+        botDifficulty: isSelfVault && options?.matchMode === 'bot' ? options.botDifficulty : undefined,
+      });
+
+      setIsGameTrayOpen(false);
+      if (match && match._id) {
+        setActiveGameMatchId(match._id);
+      }
+    } catch (err) {
+      console.error('[MainChat] Failed to start game:', err);
+    } finally {
+      setIsCreatingGame(false);
+    }
+  };
 
   // Close attach menu on outside click
   useEffect(() => {
@@ -144,7 +215,52 @@ export const MainChat: React.FC<MainChatProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const copiedToastTimerRef = useRef<number | null>(null);
   const messageRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    return () => {
+      if (copiedToastTimerRef.current !== null) {
+        window.clearTimeout(copiedToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const startReply = (msg: MessageDto) => {
+    setReplyingTo(msg);
+    window.setTimeout(() => inputRef.current?.focus(), 30);
+  };
+
+  const handleCopyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedToast(true);
+      if (copiedToastTimerRef.current !== null) {
+        window.clearTimeout(copiedToastTimerRef.current);
+      }
+      copiedToastTimerRef.current = window.setTimeout(() => {
+        setCopiedToast(false);
+        copiedToastTimerRef.current = null;
+      }, 1800);
+    } catch (err) {
+      console.error('Failed to copy text:', err);
+    }
+  };
+
+  const getReplyPreviewText = (msg: MessageDto): string => {
+    if (msg.isDeleted) return 'This message was deleted';
+    if (msg.voiceDuration !== undefined) return `🎤 Voice note (${msg.voiceDuration}s)`;
+    if (isStickerMessage(msg)) return `${msg.content || '🎭'} ${msg.attachmentName || 'Sticker'}`;
+    if (msg.pollId) return `📊 ${msg.content || 'Poll'}`;
+    if (msg.attachmentUrl) {
+      if (msg.attachmentMime?.startsWith('image/')) {
+        return msg.content && msg.content !== '📷 Photo' ? `📷 ${msg.content}` : `📷 ${msg.attachmentName || 'Photo'}`;
+      }
+      return msg.content && !msg.content.startsWith('📎 ') ? msg.content : `📎 ${msg.attachmentName || 'Attachment'}`;
+    }
+    return msg.content || 'Message';
+  };
 
   // Auto-scroll on new message
   useEffect(() => {
@@ -165,6 +281,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOnline) return;
     if (!inputText.trim() && !activeUpload) return;
 
     if (inputText.trim()) {
@@ -179,6 +296,20 @@ export const MainChat: React.FC<MainChatProps> = ({
         onSendTyping(false);
       }
     }
+  };
+
+  const handleSendSticker = (sticker: StickerItem) => {
+    if (!isOnline) return;
+    onSendMessage({
+      content: sticker.emoji,
+      attachmentUrl: sticker.url,
+      attachmentName: sticker.label,
+      attachmentMime: STICKER_MIME,
+      replyToId: replyingTo?.id,
+      isSilent,
+    });
+    setReplyingTo(null);
+    setIsEmojiPickerOpen(false);
   };
 
   // Editing message handlers
@@ -281,7 +412,10 @@ export const MainChat: React.FC<MainChatProps> = ({
   // File upload handler
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !isOnline) {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
       setErrorMessage(`File exceeds 50MB limit (${(file.size / (1024 * 1024)).toFixed(1)}MB)`);
@@ -340,6 +474,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
   // Voice note handlers
   const startRecording = async () => {
+    if (!isOnline) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = MediaRecorder.isTypeSupported('audio/mp4')
@@ -570,26 +705,30 @@ export const MainChat: React.FC<MainChatProps> = ({
               <button
                 type="button"
                 onClick={() => onStartCall(false)}
-                disabled={isPeerCallsMuted}
+                disabled={isPeerCallsMuted || !isOnline}
                 title={
-                  isPeerCallsMuted
+                  !isOnline
+                    ? 'Offline'
+                    : isPeerCallsMuted
                     ? `${peer.displayName} is in quiet/focus mode (calls muted)`
                     : 'Start Voice Call'
                 }
-                className="p-2.5 rounded-xl dark:hover:bg-white/5 dark:border-white/10 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 transition-all disabled:opacity-30 disabled:hover:bg-transparent shadow-sm"
+                className="p-2.5 rounded-xl dark:hover:bg-white/5 dark:border-white/10 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent shadow-sm"
               >
                 <Phone className="w-4 h-4 text-emerald-500" />
               </button>
               <button
                 type="button"
                 onClick={() => onStartCall(true)}
-                disabled={isPeerCallsMuted}
+                disabled={isPeerCallsMuted || !isOnline}
                 title={
-                  isPeerCallsMuted
+                  !isOnline
+                    ? 'Offline'
+                    : isPeerCallsMuted
                     ? `${peer.displayName} is in quiet/focus mode (calls muted)`
                     : 'Start Video Call'
                 }
-                className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs flex items-center gap-1.5 transition-all disabled:opacity-30 shadow-sm shadow-indigo-600/30"
+                className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs flex items-center gap-1.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm shadow-indigo-600/30"
               >
                 <Video className="w-4 h-4" />
                 <span className="hidden sm:inline">Video Call</span>
@@ -723,7 +862,7 @@ export const MainChat: React.FC<MainChatProps> = ({
       )}
 
       {/* Message Feed */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center dark:text-slate-500 text-slate-400">
             <div className="w-12 h-12 rounded-2xl dark:bg-white/5 bg-slate-100 border dark:border-white/10 border-slate-200 flex items-center justify-center mb-3">
@@ -738,19 +877,85 @@ export const MainChat: React.FC<MainChatProps> = ({
                 : 'Send a quiet message, share a file, or send a voice note.'}
             </p>
           </div>
-        ) : (
-          messages.map((msg, index) => {
+        ) : (() => {
+          // Identify latest message for each game match
+          const latestMessageIdByMatchId = new Map<string, string>();
+          for (const m of messages) {
+            if (m.matchId) {
+              latestMessageIdByMatchId.set(m.matchId, m.id);
+            }
+          }
+
+          // Filter out older trailing game turns so the chat interface stays clean
+          const visibleMessages = messages.filter((m) => {
+            if (m.messageType === 'game_turn' || m.matchId) {
+              return latestMessageIdByMatchId.get(m.matchId!) === m.id;
+            }
+            return true;
+          });
+
+          return visibleMessages.map((msg, index) => {
             const isMe = msg.senderId === currentUser?.id;
-            const isImage = msg.attachmentMime?.startsWith('image/');
+            const isSticker = !msg.isDeleted && isStickerMessage(msg);
+            const isImage = !isSticker && msg.attachmentMime?.startsWith('image/');
             const isCallLog = msg.attachmentMime?.startsWith('call/');
             const isVideoCall = msg.attachmentMime === 'call/video';
+            const isJumboEmoji =
+              !isSticker &&
+              !msg.attachmentUrl &&
+              !msg.pollId &&
+              !msg.isDeleted &&
+              Boolean(msg.content) &&
+              isEmojiOnlyMessage(msg.content);
+            const isBorderlessMedia = isSticker || isJumboEmoji;
             const isMissed = msg.content?.toLowerCase().includes('missed');
             const isDeclined = msg.content?.toLowerCase().includes('declined');
 
-            // Date divider check
-            const prevMsg = messages[index - 1];
+            // Date divider check (calculated across visible messages only)
+            const prevMsg = visibleMessages[index - 1];
             const showDateDivider =
               !prevMsg || getDateLabel(msg.createdAt) !== getDateLabel(prevMsg.createdAt);
+
+            // iMessage GamePigeon Card (Only the current active turn is displayed)
+            if (msg.messageType === 'game_turn' || msg.matchId) {
+              return (
+                <React.Fragment key={msg.id || msg.clientMessageId}>
+                  {showDateDivider && (
+                    <div className="flex items-center justify-center my-4">
+                      <span className="px-3 py-1 rounded-full dark:bg-[#18181b] bg-white border dark:border-white/10 border-slate-200 text-[10px] font-semibold tracking-wider uppercase dark:text-slate-400 text-slate-500 shadow-xs">
+                        {getDateLabel(msg.createdAt)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className={`flex flex-col my-1.5 ${isMe ? 'items-end' : 'items-start'}`}>
+                    <GameMessageCard
+                      matchId={msg.matchId!}
+                      messageId={msg.id}
+                      isLatestForMatch={true}
+                      isMe={isMe}
+                      currentUserId={currentUser?.id || ''}
+                      onOpenModal={(mId) => setActiveGameMatchId(mId)}
+                      onRematch={(newMId) => setActiveGameMatchId(newMId)}
+                    />
+
+                    <div
+                      className={`flex items-center gap-1.5 text-[10px] mt-1 dark:text-slate-500 text-slate-400 select-none ${
+                        isMe ? 'mr-1 justify-end' : 'ml-1 justify-start'
+                      }`}
+                    >
+                      <span>
+                        {new Date(msg.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                      {isMe && <StatusTicks status={msg.status} />}
+                    </div>
+                  </div>
+                </React.Fragment>
+              );
+            }
 
             if (isCallLog) {
               return (
@@ -848,12 +1053,20 @@ export const MainChat: React.FC<MainChatProps> = ({
                   }}
                   className={`flex flex-col group ${isMe ? 'items-end' : 'items-start'} transition-colors duration-300`}
                 >
+                  <SwipeableMessage
+                    onSwipeReply={() => startReply(msg)}
+                    onLongPress={() => setActionSheetMsg(msg)}
+                    disabled={Boolean(msg.isDeleted)}
+                    className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
+                  >
                   {/* Message Bubble (Stitch Architecture) */}
                   <div
-                    className={`chatso-bubble ${isMe ? 'chatso-bubble-sent' : 'chatso-bubble-received'} max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-2.5 sm:px-4 sm:py-3 shadow-md text-sm relative transition-all ${
-                      isMe
-                        ? 'bg-indigo-600 text-white rounded-br-xs shadow-md shadow-indigo-600/20'
-                        : 'dark:bg-[#18181b] bg-white border dark:border-white/[0.08] border-slate-200 dark:text-[#fafafa] text-slate-900 rounded-bl-xs'
+                    className={`chatso-bubble ${isMe ? 'chatso-bubble-sent' : 'chatso-bubble-received'} max-w-[85%] sm:max-w-[75%] rounded-2xl text-sm relative transition-all ${
+                      isBorderlessMedia
+                        ? 'bg-transparent border-transparent shadow-none px-1 py-0.5'
+                        : isMe
+                          ? 'px-4 py-2.5 sm:px-4 sm:py-3 bg-indigo-600 text-white rounded-br-xs shadow-md shadow-indigo-600/20'
+                          : 'px-4 py-2.5 sm:px-4 sm:py-3 shadow-md dark:bg-[#18181b] bg-white border dark:border-white/[0.08] border-slate-200 dark:text-[#fafafa] text-slate-900 rounded-bl-xs'
                     }`}
                   >
                     {/* Reply Quote Banner inside bubble */}
@@ -861,9 +1074,13 @@ export const MainChat: React.FC<MainChatProps> = ({
                       <div
                         onClick={() => msg.replyToId && jumpToMessage(msg.replyToId)}
                         className={`mb-2 p-2 rounded-xl text-xs cursor-pointer transition-colors ${
-                          isMe
-                            ? 'bg-black/20 border-l-2 border-white/60 text-white/90'
-                            : 'dark:bg-white/5 bg-slate-100 border-l-2 border-indigo-500 dark:text-slate-300 text-slate-700'
+                          isBorderlessMedia
+                            ? isMe
+                              ? 'bg-indigo-600/90 text-white border-l-2 border-white/70 shadow-sm backdrop-blur-md'
+                              : 'dark:bg-[#18181b]/90 bg-white/95 border dark:border-white/10 border-slate-200 border-l-2 border-l-indigo-500 dark:text-slate-200 text-slate-800 shadow-sm backdrop-blur-md'
+                            : isMe
+                              ? 'bg-black/20 border-l-2 border-white/60 text-white/90'
+                              : 'dark:bg-white/5 bg-slate-100 border-l-2 border-indigo-500 dark:text-slate-300 text-slate-700'
                         }`}
                       >
                         <span className="font-semibold block text-[11px]">
@@ -909,8 +1126,19 @@ export const MainChat: React.FC<MainChatProps> = ({
                       </div>
                     )}
 
+                    {/* Telegram Animated Sticker */}
+                    {isSticker && msg.attachmentUrl && (
+                      <div className="py-0.5">
+                        <TelegramStickerMessage
+                          src={msg.attachmentUrl}
+                          emoji={msg.content || '🎭'}
+                          label={msg.attachmentName || undefined}
+                        />
+                      </div>
+                    )}
+
                     {/* Document / Direct Cloud File Attachment (Stitch Card) */}
-                    {msg.attachmentUrl && !isImage && !msg.voiceDuration && (
+                    {msg.attachmentUrl && !isSticker && !isImage && !msg.voiceDuration && (
                       <div className="mb-2">
                         <a
                           href={msg.attachmentUrl}
@@ -944,7 +1172,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                     )}
 
                     {/* Text Content with Markdown */}
-                    {msg.content && !msg.pollId && (
+                    {msg.content && !msg.pollId && !isSticker && (
                       <MarkdownText content={msg.content} />
                     )}
 
@@ -952,7 +1180,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                     <div
                       className={`absolute -top-9 sm:-top-10 ${
                         isMe ? 'right-0 sm:right-2' : 'left-0 sm:left-2'
-                      } hidden group-hover:flex items-center gap-1 bg-slate-900/95 dark:bg-[#0f172a]/95 backdrop-blur-2xl border border-white/20 rounded-full px-2.5 py-1.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] ring-1 ring-white/10 z-30 transition-all animate-in fade-in zoom-in-95 duration-150 whitespace-nowrap`}
+                      } hidden md:group-hover:flex items-center gap-1 bg-slate-900/95 dark:bg-[#0f172a]/95 backdrop-blur-2xl border border-white/20 rounded-full px-2.5 py-1.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] ring-1 ring-white/10 z-30 transition-all animate-in fade-in zoom-in-95 duration-150 whitespace-nowrap`}
                     >
                       {/* Active Quick Reactions */}
                       {activeReactions.map((emoji) => (
@@ -963,7 +1191,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                           title={`React with ${emoji}`}
                           className="w-7 h-7 rounded-full hover:bg-white/20 hover:scale-130 active:scale-95 transition-all duration-150 flex items-center justify-center shrink-0 cursor-pointer"
                         >
-                          <Emoji emoji={emoji} size={20} className="w-5 h-5 drop-shadow-sm pointer-events-none" />
+                          <Emoji emoji={emoji} size={20} animated={true} className="w-5 h-5 drop-shadow-sm pointer-events-none" />
                         </button>
                       ))}
 
@@ -983,7 +1211,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                       {/* Reply Button */}
                       <button
                         type="button"
-                        onClick={() => setReplyingTo(msg)}
+                        onClick={() => startReply(msg)}
                         title="Reply to message"
                         className="p-1.5 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition-colors shrink-0"
                       >
@@ -1048,6 +1276,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                       />
                     )}
                   </div>
+                  </SwipeableMessage>
 
                   {/* Reaction Badges Display */}
                   {msg.reactions && msg.reactions.length > 0 && (
@@ -1063,7 +1292,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                               : 'bg-slate-900/80 border-white/10 text-slate-300 hover:border-white/25 hover:bg-slate-900'
                           }`}
                         >
-                          <Emoji emoji={r.emoji} className="w-3.5 h-3.5" />
+                          <Emoji emoji={r.emoji} size={14} animated={true} className="w-3.5 h-3.5" />
                           <span className="font-mono text-[10px] font-semibold">{r.count}</span>
                         </button>
                       ))}
@@ -1072,8 +1301,14 @@ export const MainChat: React.FC<MainChatProps> = ({
 
                   {/* Message Bottom Metadata */}
                   <div
-                    className={`flex items-center gap-1.5 text-[10px] mt-1 dark:text-slate-400 text-slate-500 select-none px-1 ${
-                      isMe ? 'mr-1 justify-end' : 'ml-1 justify-start'
+                    className={`flex items-center gap-1.5 text-[10px] mt-1 select-none ${
+                      isBorderlessMedia
+                        ? `bg-black/45 dark:bg-black/55 backdrop-blur-md text-white/90 px-2 py-0.5 rounded-full shadow-xs ${
+                            isMe ? 'mr-1 justify-end' : 'ml-1 justify-start'
+                          }`
+                        : `dark:text-slate-400 text-slate-500 px-1 ${
+                            isMe ? 'mr-1 justify-end' : 'ml-1 justify-start'
+                          }`
                     }`}
                   >
                     <span className="font-mono tabular-numbers text-[10px] tracking-tight">
@@ -1083,7 +1318,12 @@ export const MainChat: React.FC<MainChatProps> = ({
                       })}
                     </span>
                     {msg.isSilent && (
-                      <span className="flex items-center gap-0.5 dark:text-slate-400 text-slate-500" title="Sent silently">
+                      <span
+                        className={`flex items-center gap-0.5 ${
+                          isBorderlessMedia ? 'text-white/80' : 'dark:text-slate-400 text-slate-500'
+                        }`}
+                        title="Sent silently"
+                      >
                         <BellOff className="w-3 h-3" />
                       </span>
                     )}
@@ -1100,8 +1340,8 @@ export const MainChat: React.FC<MainChatProps> = ({
                 </div>
               </React.Fragment>
             );
-          })
-        )}
+          });
+        })()}
 
         {/* Live Typing Indicator */}
         {isPeerTyping && (
@@ -1148,17 +1388,25 @@ export const MainChat: React.FC<MainChatProps> = ({
 
       {/* In-Chat Reply Quote Banner */}
       {replyingTo && (
-        <div className="px-4 py-2 dark:bg-[#18181b] bg-slate-100 border-t dark:border-indigo-500/30 border-indigo-200 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <Reply className="w-4 h-4 text-indigo-500 shrink-0" />
-            <div className="truncate">
-              <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-                Replying to {replyingTo.senderId === currentUser?.id ? 'yourself' : peer.displayName}:
-              </span>{' '}
-              <span className="dark:text-slate-400 text-slate-600 truncate">{replyingTo.content}</span>
+        <div className="mx-3 md:mx-4 mb-1.5 px-3 py-2 rounded-2xl dark:bg-[#18181b]/95 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-md backdrop-blur-xl flex items-center gap-2.5 text-xs animate-in slide-in-from-bottom-2 duration-150">
+          <div className="w-1 self-stretch rounded-full bg-indigo-500 shrink-0" />
+          <div className="min-w-0 flex-1 py-0.5">
+            <div className="flex items-center gap-1.5">
+              <Reply className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span className="font-bold text-indigo-600 dark:text-indigo-400 truncate">
+                {replyingTo.senderId === currentUser?.id ? 'You' : peer.displayName}
+              </span>
             </div>
+            <p className="dark:text-slate-300 text-slate-600 truncate mt-0.5 text-[11px]">
+              {getReplyPreviewText(replyingTo)}
+            </p>
           </div>
-          <button type="button" onClick={() => setReplyingTo(null)} className="p-1 dark:text-slate-400 text-slate-500 hover:text-slate-900">
+          <button
+            type="button"
+            onClick={() => setReplyingTo(null)}
+            aria-label="Cancel reply"
+            className="p-1.5 rounded-full dark:hover:bg-white/10 hover:bg-slate-100 dark:text-slate-400 text-slate-500 dark:hover:text-white hover:text-slate-900 transition-colors shrink-0"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1241,11 +1489,21 @@ export const MainChat: React.FC<MainChatProps> = ({
       ) : (
         /* Floating Suspended Composer Dock (Stitch Design Specification) */
         <div className="p-3 md:p-4 bg-gradient-to-t dark:from-[#09090b] dark:via-[#09090b]/90 from-[#fbfbfa] via-[#fbfbfa]/95 to-transparent pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+          {/* Game Launcher Tray Drawer */}
+          <GameLauncherTray
+            isOpen={isGameTrayOpen}
+            onClose={() => setIsGameTrayOpen(false)}
+            onSelectGame={handleSelectGame}
+            isCreating={isCreatingGame}
+            isSelfVault={isSelfVault}
+            botUnlocks={offlineStore.getBotUnlocks(currentUser?.id || '', currentUser?.botUnlocks)}
+          />
+
           <div className="chatso-input-dock p-2 md:p-2.5 rounded-2xl dark:bg-[#121215]/90 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-xl backdrop-blur-xl">
             <form onSubmit={handleSend} className="flex items-center gap-2 max-w-4xl mx-auto">
               <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
 
-              {/* Telegram/WhatsApp Style Input Dock: [ 😊 | Message... | 🔕 | 📎 ] */}
+              {/* Telegram/WhatsApp Style Input Dock: [ 😊 | 🎮 | Message... | 🔕 | 📎 ] */}
               <div className="flex-1 flex items-center bg-slate-100/90 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-2xl px-2.5 py-1.5 focus-within:ring-1 focus-within:ring-indigo-500 transition-all shadow-xs min-w-0">
                 {/* Emoji Picker Button */}
                 <div className="relative shrink-0">
@@ -1269,9 +1527,25 @@ export const MainChat: React.FC<MainChatProps> = ({
                       setInputText((prev) => prev + emoji);
                       setIsEmojiPickerOpen(false);
                     }}
+                    onSelectSticker={handleSendSticker}
                     title="Insert Emoji"
                   />
                 </div>
+
+                {/* GamePigeon Arcade Launcher Button */}
+                <button
+                  type="button"
+                  onClick={() => setIsGameTrayOpen(!isGameTrayOpen)}
+                  title="GamePigeon Mini-Games (8-Ball Pool, Connect 4, Chess, Archery, Wordle)"
+                  className={`px-2.5 py-1.5 rounded-xl border transition-all shrink-0 flex items-center gap-1.5 text-xs font-semibold active:scale-[0.98] ${
+                    isGameTrayOpen
+                      ? 'text-emerald-500 dark:text-emerald-300 bg-emerald-500/25 border-emerald-500/40 shadow-xs'
+                      : 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/12 hover:bg-emerald-500/20 border-emerald-500/25'
+                  }`}
+                >
+                  <Gamepad2 className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Games</span>
+                </button>
 
                 {/* Silent Send Active Pill inside input */}
                 {isSilent && (
@@ -1289,26 +1563,31 @@ export const MainChat: React.FC<MainChatProps> = ({
 
                 {/* Text Input */}
                 <input
+                  ref={inputRef}
                   type="text"
                   value={inputText}
                   onChange={handleInputChange}
+                  disabled={!isOnline}
                   placeholder={
-                    isSelfVault
+                    !isOnline
+                      ? 'Offline'
+                      : isSelfVault
                       ? 'Note to self, paste code...'
                       : isSilent
                       ? `Silent message to @${peer.username}...`
                       : `Message @${peer.username}...`
                   }
-                  className="flex-1 bg-transparent px-2 py-1 text-sm dark:text-white text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0"
+                  className="flex-1 bg-transparent px-2 py-1 text-sm dark:text-white text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0 disabled:opacity-60"
                 />
 
                 {/* Attachment / Action Plus Button */}
                 <div ref={attachMenuRef} className="relative shrink-0">
                   <button
                     type="button"
+                    disabled={!isOnline}
                     onClick={() => setIsAttachMenuOpen(!isAttachMenuOpen)}
-                    title="Actions & Attachments"
-                    className={`p-1.5 rounded-xl transition-colors ${
+                    title={!isOnline ? 'Offline' : 'Actions & Attachments'}
+                    className={`p-1.5 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                       isAttachMenuOpen
                         ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/15'
                         : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400'
@@ -1320,6 +1599,23 @@ export const MainChat: React.FC<MainChatProps> = ({
                   {/* Attachment Popup Sheet */}
                   {isAttachMenuOpen && (
                     <div className="absolute bottom-full right-0 mb-3 w-52 rounded-2xl bg-slate-900/95 dark:bg-[#0f172a]/95 backdrop-blur-2xl border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.5)] p-2 z-50 animate-in fade-in zoom-in-95 duration-150 text-white space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAttachMenuOpen(false);
+                          setIsGameTrayOpen(true);
+                        }}
+                        className="w-full p-2 rounded-xl flex items-center gap-2.5 text-xs hover:bg-white/10 transition-colors text-left font-medium text-slate-200 hover:text-white"
+                      >
+                        <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                          <Gamepad2 className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div>GamePigeon Arcade</div>
+                          <div className="text-[10px] text-slate-400">Play 8-Ball, Chess, Connect 4...</div>
+                        </div>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -1379,17 +1675,23 @@ export const MainChat: React.FC<MainChatProps> = ({
               {inputText.trim() ? (
                 <button
                   type="submit"
-                  className="w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-600/30 active:scale-90 transition-all cursor-pointer"
-                  title="Send Message"
+                  disabled={!isOnline}
+                  className={`w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-600/30 transition-all ${
+                    !isOnline ? 'opacity-50 cursor-not-allowed' : 'active:scale-90 cursor-pointer'
+                  }`}
+                  title={!isOnline ? 'Offline' : 'Send Message'}
                 >
                   <Send className="w-4 h-4 ml-0.5" />
                 </button>
               ) : (
                 <button
                   type="button"
+                  disabled={!isOnline}
                   onClick={startRecording}
-                  className="w-10 h-10 rounded-full bg-slate-100 dark:bg-[#18181b] hover:bg-indigo-50 dark:hover:bg-indigo-600/20 text-slate-600 dark:text-slate-300 hover:text-indigo-600 border border-slate-200 dark:border-white/10 flex items-center justify-center shrink-0 active:scale-90 transition-all cursor-pointer"
-                  title="Record Voice Note"
+                  className={`w-10 h-10 rounded-full bg-slate-100 dark:bg-[#18181b] hover:bg-indigo-50 dark:hover:bg-indigo-600/20 text-slate-600 dark:text-slate-300 hover:text-indigo-600 border border-slate-200 dark:border-white/10 flex items-center justify-center shrink-0 transition-all ${
+                    !isOnline ? 'opacity-50 cursor-not-allowed' : 'active:scale-90 cursor-pointer'
+                  }`}
+                  title={!isOnline ? 'Offline' : 'Record Voice Note'}
                 >
                   <Mic className="w-4 h-4" />
                 </button>
@@ -1414,6 +1716,83 @@ export const MainChat: React.FC<MainChatProps> = ({
         isOpen={isPollModalOpen}
         onClose={() => setIsPollModalOpen(false)}
         conversationId={conversationId}
+      />
+
+      {/* GamePigeon Mini-Game Modal */}
+      <GameModal
+        matchId={activeGameMatchId}
+        currentUserId={currentUser?.id || ''}
+        onClose={() => setActiveGameMatchId(null)}
+        onSwitchMatch={(newId) => setActiveGameMatchId(newId)}
+      />
+
+      {/* Copied to Clipboard Toast */}
+      {copiedToast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full bg-slate-900/90 dark:bg-white/95 text-white dark:text-slate-900 text-xs font-medium shadow-lg backdrop-blur-md pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+          Copied to clipboard
+        </div>
+      )}
+
+      {/* Long-Press / Right-Click Message Action Sheet */}
+      <MessageActionSheet
+        isOpen={Boolean(actionSheetMsg)}
+        onClose={() => setActionSheetMsg(null)}
+        messagePreview={actionSheetMsg ? getReplyPreviewText(actionSheetMsg) : ''}
+        senderLabel={
+          actionSheetMsg
+            ? actionSheetMsg.senderId === currentUser?.id
+              ? 'You'
+              : peer.displayName
+            : undefined
+        }
+        reactions={activeReactions}
+        onReact={(emoji) => {
+          if (actionSheetMsg) {
+            void handleReaction(actionSheetMsg.id, emoji);
+          }
+        }}
+        onOpenMoreEmojis={() => {
+          if (actionSheetMsg) {
+            setReactingMessageId(actionSheetMsg.id);
+          }
+        }}
+        onReply={() => {
+          if (actionSheetMsg) {
+            startReply(actionSheetMsg);
+          }
+        }}
+        onCopy={
+          actionSheetMsg && !actionSheetMsg.isDeleted && actionSheetMsg.content
+            ? () => void handleCopyText(actionSheetMsg.content)
+            : undefined
+        }
+        onBookmark={
+          actionSheetMsg && !actionSheetMsg.isDeleted
+            ? () => void handleSaveMessage(actionSheetMsg.id)
+            : undefined
+        }
+        onPin={
+          actionSheetMsg && !actionSheetMsg.isDeleted && conversationId
+            ? () => void handleTogglePin(actionSheetMsg.id)
+            : undefined
+        }
+        isPinned={Boolean(
+          actionSheetMsg?.isPinned || (pinnedMessageId && actionSheetMsg?.id === pinnedMessageId)
+        )}
+        onEdit={
+          actionSheetMsg &&
+          actionSheetMsg.senderId === currentUser?.id &&
+          !actionSheetMsg.isDeleted &&
+          !actionSheetMsg.pollId &&
+          !isStickerMessage(actionSheetMsg)
+            ? () => handleStartEdit(actionSheetMsg)
+            : undefined
+        }
+        onDelete={
+          actionSheetMsg && actionSheetMsg.senderId === currentUser?.id && !actionSheetMsg.isDeleted
+            ? () => void handleDeleteMessage(actionSheetMsg.id)
+            : undefined
+        }
       />
 
       {/* Image Zoom Modal */}

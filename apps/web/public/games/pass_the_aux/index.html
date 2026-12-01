@@ -1,0 +1,2993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Pass the Aux</title>
+  <script>
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+    }
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-base: #0a0b10;
+      --bg-radial: #151824;
+      --deck-top: #161822;
+      --deck-bottom: #0f1118;
+      --surface-inset: #0b0d13;
+      --surface-chip: rgba(255, 255, 255, 0.045);
+      --surface-hover: rgba(255, 255, 255, 0.08);
+
+      --hairline: rgba(255, 255, 255, 0.085);
+      --hairline-strong: rgba(255, 255, 255, 0.16);
+
+      --text-primary: #f4f4f5;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+
+      /* Studio brass / warm amber 10% accent */
+      --amber: #e0a444;
+      --amber-bright: #f2be66;
+      --amber-soft: rgba(224, 164, 68, 0.14);
+      --amber-border: rgba(224, 164, 68, 0.38);
+
+      --emerald: #10b981;
+      --emerald-text: #34d399;
+      --emerald-soft: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(16, 185, 129, 0.4);
+
+      --radius-deck: 22px;
+      --pad-deck: 14px;
+      --radius-inner: 12px;
+      --radius-pill: 9px;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 18%, var(--bg-radial) 0%, var(--bg-base) 76%);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden-el {
+      display: none !important;
+    }
+
+    .is-embedded #sound-btn {
+      display: none !important;
+    }
+
+    #app-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 490px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)) 14px;
+      gap: 10px;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 36px;
+    }
+
+    .player-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      max-width: 31%;
+      transition: opacity 0.18s var(--ease-out);
+    }
+
+    .player-chip.right {
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+
+    .player-chip.inactive {
+      opacity: 0.48;
+    }
+
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      flex: 0 0 28px;
+      background: linear-gradient(145deg, #252834, #14161e);
+      border: 1px solid var(--hairline-strong);
+      position: relative;
+    }
+
+    .player-chip.is-turn .avatar::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 999px;
+      border: 1.5px solid var(--amber);
+      pointer-events: none;
+    }
+
+    .player-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: -0.01em;
+    }
+
+    .center-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline);
+      flex: 0 0 auto;
+    }
+
+    .round-badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sync-badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--amber-bright);
+      padding-left: 8px;
+      border-left: 1px solid var(--hairline);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sync-badge.high {
+      color: var(--emerald-text);
+    }
+
+    .top-right-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: flex-end;
+      min-width: 0;
+      max-width: 34%;
+    }
+
+    .top-right-group .player-chip {
+      max-width: none;
+      flex: 0 1 auto;
+    }
+
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex: 0 0 30px;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Main Turntable Deck Card */
+    .turntable-card {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--radius-deck);
+      background: linear-gradient(180deg, var(--deck-top) 0%, var(--deck-bottom) 100%);
+      border: 1px solid var(--hairline);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 18px 42px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }
+
+    .deck-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: var(--pad-deck);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: none;
+    }
+
+    .deck-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .deck-footer {
+      flex: 0 0 auto;
+      padding: 10px var(--pad-deck) var(--pad-deck);
+      border-top: 1px solid var(--hairline);
+      background: rgba(10, 11, 16, 0.45);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Prompt Header */
+    .prompt-header {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .prompt-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mood-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-bright);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .shuffle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .shuffle-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    .shuffle-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .shuffle-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .prompt-title {
+      font-size: 18px;
+      line-height: 1.28;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    /* Turntable Platter Stage */
+    .platter-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 0 6px;
+      flex: 0 0 auto;
+    }
+
+    .turntable-platter {
+      position: relative;
+      width: 152px;
+      height: 152px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.015) 68%, transparent 72%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .vinyl-disc {
+      position: relative;
+      width: 144px;
+      height: 144px;
+      border-radius: 50%;
+      background:
+        repeating-radial-gradient(
+          circle at 50% 50%,
+          #101116 0px,
+          #101116 2px,
+          #171922 2.5px,
+          #0d0e13 4px
+        );
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow:
+        inset 0 0 0 2px rgba(0, 0, 0, 0.65),
+        0 8px 20px rgba(0, 0, 0, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      will-change: transform;
+    }
+
+    .vinyl-disc.spinning {
+      animation: vinylSpin 3.2s linear infinite;
+    }
+
+    .vinyl-disc.spinning-slow {
+      animation: vinylSpin 5.4s linear infinite;
+    }
+
+    @keyframes vinylSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .vinyl-sheen {
+      position: absolute;
+      inset: 4px;
+      border-radius: 50%;
+      pointer-events: none;
+      background: conic-gradient(
+        from 22deg,
+        transparent 0deg,
+        rgba(255, 255, 255, 0.08) 28deg,
+        transparent 62deg,
+        transparent 180deg,
+        rgba(255, 255, 255, 0.07) 210deg,
+        transparent 244deg,
+        transparent 360deg
+      );
+      z-index: 2;
+    }
+
+    .vinyl-label {
+      position: relative;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 1.5px solid rgba(0, 0, 0, 0.55);
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+    }
+
+    .vinyl-label svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .vinyl-spindle {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0a0b10;
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    /* Tonearm */
+    .tonearm {
+      position: absolute;
+      top: 6px;
+      right: calc(50% - 92px);
+      width: 36px;
+      height: 92px;
+      pointer-events: none;
+      transform-origin: 24px 12px;
+      transform: rotate(18deg);
+      transition: transform 0.35s var(--ease-out);
+      z-index: 4;
+    }
+
+    .tonearm.parked {
+      transform: rotate(-4deg);
+    }
+
+    /* Mystery Frosted Sleeve (Phase 2 & Spectating) */
+    .mystery-wrap {
+      position: relative;
+      width: 210px;
+      height: 148px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      margin: 0 auto;
+    }
+
+    .mystery-vinyl-peek {
+      position: absolute;
+      right: 4px;
+      top: 4px;
+      width: 140px;
+      height: 140px;
+    }
+
+    .mystery-vinyl-peek .vinyl-disc {
+      width: 140px;
+      height: 140px;
+    }
+
+    .mystery-sleeve {
+      position: relative;
+      z-index: 3;
+      width: 144px;
+      height: 144px;
+      border-radius: 14px;
+      background: linear-gradient(155deg, rgba(32, 36, 49, 0.94), rgba(16, 18, 25, 0.97));
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.16),
+        8px 12px 28px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      gap: 8px;
+    }
+
+    .sleeve-lock-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-bright);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sleeve-label {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    /* Form Inputs */
+    .track-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .input-row-2 {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 8px;
+    }
+
+    .studio-input {
+      width: 100%;
+      background: var(--surface-inset);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .studio-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .studio-input:focus {
+      border-color: var(--amber-border);
+      background: #0d0f17;
+    }
+
+    /* Quick-Pick Track Chips */
+    .quick-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .quick-chip {
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: var(--surface-chip);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .quick-chip:hover {
+      background: var(--surface-hover);
+      border-color: var(--hairline-strong);
+    }
+
+    .quick-chip:active {
+      transform: scale(0.98);
+    }
+
+    .quick-chip.selected {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+    }
+
+    .quick-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .quick-artist {
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Primary CTA */
+    .primary-cta {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: linear-gradient(180deg, #e8af52 0%, #cc8f2e 100%);
+      color: #0b0c10;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.15s var(--ease-out), opacity 0.15s ease;
+    }
+
+    .primary-cta:hover:not(:disabled) {
+      opacity: 0.94;
+    }
+
+    .primary-cta:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .primary-cta:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .primary-cta.emerald {
+      background: linear-gradient(180deg, #1fc78d 0%, #0ea472 100%);
+    }
+
+    /* Simultaneous Vinyl Sleeve Reveal */
+    .duel-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .reveal-card {
+      background: var(--surface-inset);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 9px;
+      min-width: 0;
+      animation: revealSlide 0.34s var(--ease-out) both;
+    }
+
+    .reveal-card:nth-child(2) {
+      animation-delay: 0.08s;
+    }
+
+    @keyframes revealSlide {
+      from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .reveal-vinyl-slot {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .reveal-vinyl-slot .vinyl-disc {
+      width: 94px;
+      height: 94px;
+      animation: sleevePop 0.42s var(--ease-out) both, vinylSpin 3.1s linear infinite;
+    }
+
+    .reveal-vinyl-slot .vinyl-label {
+      width: 38px;
+      height: 38px;
+    }
+
+    .reveal-vinyl-slot .vinyl-spindle {
+      width: 6px;
+      height: 6px;
+    }
+
+    @keyframes sleevePop {
+      from {
+        transform: translateX(-18px) scale(0.92) rotate(-25deg);
+      }
+      to {
+        transform: translateX(0) scale(1) rotate(0deg);
+      }
+    }
+
+    .reveal-owner {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .reveal-track-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text-primary);
+      text-wrap: balance;
+      word-break: break-word;
+    }
+
+    .reveal-track-artist {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--amber-bright);
+      word-break: break-word;
+    }
+
+    .reveal-track-note {
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--text-secondary);
+      text-wrap: pretty;
+      word-break: break-word;
+    }
+
+    .reveal-track-note a {
+      color: var(--text-secondary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    /* Studio Fader Control */
+    .fader-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--hairline);
+      border-radius: 13px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .fader-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .fader-who {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .fader-who strong {
+      color: var(--text-primary);
+      font-weight: 700;
+    }
+
+    .fader-readout {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--amber-bright);
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fader-readout span {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .studio-fader {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 28px;
+      background: transparent;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .studio-fader::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.08) 0%, rgba(224,164,68,0.45) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .studio-fader::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      margin-top: -9px;
+      border-radius: 7px;
+      background: linear-gradient(180deg, #f4f4f5 0%, #b4b6c2 100%);
+      border: 1px solid rgba(0, 0, 0, 0.65);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65), inset 0 1px 0 #ffffff;
+    }
+
+    .studio-fader::-moz-range-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.08) 0%, rgba(224,164,68,0.45) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .studio-fader::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: linear-gradient(180deg, #f4f4f5 0%, #b4b6c2 100%);
+      border: 1px solid rgba(0, 0, 0, 0.65);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+    }
+
+    .fader-scale {
+      display: flex;
+      justify-content: space-between;
+      padding: 0 4px;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .vibe-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+    }
+
+    .vibe-strip-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .vibe-strip-val {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--amber-bright);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Inline Last-Duel Quick Rating Strip (2P Async Round 2/3) */
+    .prev-duel-strip {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .prev-duel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .prev-duel-track {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* Final Mixtape & Taste Compatibility View */
+    .mixtape-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(224, 164, 68, 0.12), rgba(16, 185, 129, 0.08));
+      border: 1px solid var(--hairline-strong);
+    }
+
+    .mixtape-score {
+      font-size: 40px;
+      line-height: 1;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--amber-bright);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mixtape-score.high {
+      color: var(--emerald-text);
+    }
+
+    .mixtape-tier {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    .mixtape-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .spotlight-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 12px;
+      border-radius: 13px;
+      background: var(--surface-inset);
+      border: 1px solid var(--amber-border);
+    }
+
+    .spotlight-vinyl {
+      width: 52px;
+      height: 52px;
+      flex: 0 0 52px;
+    }
+
+    .spotlight-vinyl .vinyl-disc {
+      width: 52px;
+      height: 52px;
+    }
+
+    .spotlight-vinyl .vinyl-label {
+      width: 22px;
+      height: 22px;
+    }
+
+    .spotlight-vinyl .vinyl-spindle {
+      width: 4px;
+      height: 4px;
+    }
+
+    .spotlight-info {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .spotlight-kicker {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--amber-bright);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .spotlight-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .spotlight-meta {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mixtape-rounds {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mixtape-round-card {
+      border-radius: 13px;
+      background: var(--surface-inset);
+      border: 1px solid var(--hairline);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mixtape-round-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mixtape-round-prompt {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-wrap: pretty;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mixtape-round-vibe {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--amber-bright);
+      flex: 0 0 auto;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mixtape-track-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .mini-vinyl {
+      width: 34px;
+      height: 34px;
+      flex: 0 0 34px;
+    }
+
+    .mini-vinyl .vinyl-disc {
+      width: 34px;
+      height: 34px;
+    }
+
+    .mini-vinyl .vinyl-label {
+      width: 15px;
+      height: 15px;
+    }
+
+    .mini-vinyl .vinyl-spindle {
+      width: 3px;
+      height: 3px;
+    }
+
+    .mixtape-track-meta {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .mixtape-track-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mixtape-track-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .rating-pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--hairline);
+      border-radius: 7px;
+      padding: 3px 7px;
+      flex: 0 0 auto;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-dock {
+      width: 100%;
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 6px 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 380px) {
+      .input-row-2 {
+        grid-template-columns: 1fr;
+      }
+      .quick-grid {
+        grid-template-columns: 1fr;
+      }
+      .turntable-platter {
+        width: 132px;
+        height: 132px;
+      }
+      .vinyl-disc {
+        width: 126px;
+        height: 126px;
+      }
+      .vinyl-label {
+        width: 50px;
+        height: 50px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <header class="top-bar">
+      <div class="player-chip" id="p1-chip">
+        <div class="avatar" id="p1-avatar">P1</div>
+        <span class="player-name" id="p1-name">Player 1</span>
+      </div>
+
+      <div class="center-status">
+        <span class="round-badge" id="round-badge">R1/3</span>
+        <span class="sync-badge hidden-el" id="sync-badge">88%</span>
+      </div>
+
+      <div class="top-right-group">
+        <div class="player-chip right" id="p2-chip">
+          <div class="avatar" id="p2-avatar">P2</div>
+          <span class="player-name" id="p2-name">Player 2</span>
+        </div>
+        <button type="button" class="icon-btn" id="sound-btn" aria-label="Toggle Sound"></button>
+      </div>
+    </header>
+
+    <main class="turntable-card">
+      <div class="deck-scroll" id="deck-scroll"></div>
+      <div class="deck-footer" id="deck-footer"></div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { GameBridge } from '../shared/GameBridge.js?v=15';
+    import { SoundFX } from '../shared/SoundFX.js?v=15';
+
+    let SharedSnapshotRenderer = null;
+    import('../shared/SnapshotRenderer.js?v=15')
+      .then((mod) => {
+        SharedSnapshotRenderer = mod?.SnapshotRenderer || mod?.default || null;
+      })
+      .catch(() => {
+        SharedSnapshotRenderer = null;
+      });
+
+    // -----------------------------------------------------------------
+    // 45-Prompt Curated Mood Deck (4 Quick-Track Suggestions per Prompt)
+    // -----------------------------------------------------------------
+    const PROMPT_DECK = [
+      {
+        id: 'highway_2am',
+        mood: 'Late Night',
+        prompt: 'Track for driving down the highway at 2 AM',
+        suggestions: [
+          { title: 'Nights', artist: 'Frank Ocean' },
+          { title: 'After Hours', artist: 'The Weeknd' },
+          { title: 'Midnight City', artist: 'M83' },
+          { title: 'Amapiano Tonight', artist: 'Kabza De Small' }
+        ]
+      },
+      {
+        id: 'fix_bad_mood',
+        mood: 'Mood Shift',
+        prompt: 'Song that instantly fixes a bad mood',
+        suggestions: [
+          { title: 'Water', artist: 'Tyla' },
+          { title: 'Alright', artist: 'Kendrick Lamar' },
+          { title: 'September', artist: 'Earth, Wind & Fire' },
+          { title: 'Tshwala Bam', artist: 'TitoM & Yuppe' }
+        ]
+      },
+      {
+        id: 'high_school_throwback',
+        mood: 'Throwback',
+        prompt: 'Throwback from high school that still goes hard',
+        suggestions: [
+          { title: 'Pursuit of Happiness', artist: 'Kid Cudi' },
+          { title: 'Crazy in Love', artist: 'Beyonce' },
+          { title: 'Mr. Brightside', artist: 'The Killers' },
+          { title: 'No Guidance', artist: 'Chris Brown ft. Drake' }
+        ]
+      },
+      {
+        id: 'current_vibe',
+        mood: 'Right Now',
+        prompt: 'Song that best describes your current vibe',
+        suggestions: [
+          { title: 'Snooze', artist: 'SZA' },
+          { title: 'Mnike', artist: 'Tyler ICU' },
+          { title: 'Redbone', artist: 'Childish Gambino' },
+          { title: 'Motion', artist: 'Kelvin Momo' }
+        ]
+      },
+      {
+        id: 'friday_braai',
+        mood: 'Pre-Drinks',
+        prompt: 'Undefeated Friday pre-drinks or braai anthem',
+        suggestions: [
+          { title: 'Umlilo', artist: 'DJ Zinhle' },
+          { title: 'Adiwele', artist: 'Young Stunna' },
+          { title: 'One Dance', artist: 'Drake' },
+          { title: 'Jerusalema', artist: 'Master KG' }
+        ]
+      },
+      {
+        id: 'rainy_sunday',
+        mood: 'Sunday',
+        prompt: 'Rainy Sunday morning coffee track',
+        suggestions: [
+          { title: 'Best Part', artist: 'Daniel Caesar ft. H.E.R.' },
+          { title: 'Put Your Records On', artist: 'Corinne Bailey Rae' },
+          { title: 'Holocene', artist: 'Bon Iver' },
+          { title: 'Ivy', artist: 'Frank Ocean' }
+        ]
+      },
+      {
+        id: 'word_for_word',
+        mood: 'Singalong',
+        prompt: 'Song you know every single lyric to word-for-word',
+        suggestions: [
+          { title: 'We Belong Together', artist: 'Mariah Carey' },
+          { title: 'HUMBLE.', artist: 'Kendrick Lamar' },
+          { title: 'Dreams', artist: 'Fleetwood Mac' },
+          { title: 'Kill Bill', artist: 'SZA' }
+        ]
+      },
+      {
+        id: 'main_character',
+        mood: 'Cinema',
+        prompt: 'Track that makes you feel like the main character',
+        suggestions: [
+          { title: 'POWER', artist: 'Kanye West' },
+          { title: 'Blinding Lights', artist: 'The Weeknd' },
+          { title: 'Borderline', artist: 'Tame Impala' },
+          { title: 'Osama', artist: 'Zakes Bantwini' }
+        ]
+      },
+      {
+        id: 'aux_trust_test',
+        mood: 'Aux Test',
+        prompt: 'First song you play when handed the aux',
+        suggestions: [
+          { title: 'Passionfruit', artist: 'Drake' },
+          { title: 'Khuza Gogo', artist: 'DBN Gogo' },
+          { title: 'Electric Feel', artist: 'MGMT' },
+          { title: 'LOVE.', artist: 'Kendrick Lamar' }
+        ]
+      },
+      {
+        id: 'golden_hour',
+        mood: 'Golden Hour',
+        prompt: 'Sunset rooftop drink soundtrack',
+        suggestions: [
+          { title: 'Essence', artist: 'Wizkid ft. Tems' },
+          { title: 'Location', artist: 'Khalid' },
+          { title: 'Lover Boy', artist: 'Phum Viphurit' },
+          { title: '10% (feat. Kali Uchis)', artist: 'KAYTRANADA' }
+        ]
+      },
+      {
+        id: 'gym_pr',
+        mood: 'Adrenaline',
+        prompt: 'Song that guarantees a personal record at the gym',
+        suggestions: [
+          { title: 'Dreams and Nightmares', artist: 'Meek Mill' },
+          { title: 'goosebumps', artist: 'Travis Scott' },
+          { title: 'Hype', artist: 'Drake' },
+          { title: 'Asibe Happy', artist: 'Kabza De Small & DJ Maphorisa' }
+        ]
+      },
+      {
+        id: 'windows_down',
+        mood: 'Cruising',
+        prompt: 'Windows down, volume maxed, zero skips',
+        suggestions: [
+          { title: 'The Less I Know The Better', artist: 'Tame Impala' },
+          { title: 'Last Last', artist: 'Burna Boy' },
+          { title: 'Hold On, We\'re Going Home', artist: 'Drake' },
+          { title: 'Banyana', artist: 'DJ Maphorisa & Tyler ICU' }
+        ]
+      },
+      {
+        id: 'heartbreak_classic',
+        mood: 'In Your Feels',
+        prompt: 'Heartbreak track that still hits every time',
+        suggestions: [
+          { title: 'Someone Like You', artist: 'Adele' },
+          { title: 'Marvins Room', artist: 'Drake' },
+          { title: 'Self Control', artist: 'Frank Ocean' },
+          { title: 'Love Scars', artist: 'Trippie Redd' }
+        ]
+      },
+      {
+        id: 'dancefloor_opener',
+        mood: 'Club',
+        prompt: 'Track that gets the whole room moving in 10 seconds',
+        suggestions: [
+          { title: 'Imithandazo', artist: 'Kabza De Small & Mthunzi' },
+          { title: 'Crazy', artist: 'Black Coffee' },
+          { title: 'Turn On The Lights again..', artist: 'Fred again..' },
+          { title: 'Levitating', artist: 'Dua Lipa' }
+        ]
+      },
+      {
+        id: 'cooking_dinner',
+        mood: 'Kitchen',
+        prompt: 'Song you play while cooking dinner at home',
+        suggestions: [
+          { title: 'Put It On Me', artist: 'Ja Rule' },
+          { title: 'Lovely Day', artist: 'Bill Withers' },
+          { title: 'Leave The Door Open', artist: 'Silk Sonic' },
+          { title: 'Free Mind', artist: 'Tems' }
+        ]
+      },
+      {
+        id: 'underrated_gem',
+        mood: 'Deep Cut',
+        prompt: 'Underrated gem more people need to hear',
+        suggestions: [
+          { title: 'Tadow', artist: 'Masego & FKJ' },
+          { title: 'Amaphiko', artist: 'Kelvin Momo' },
+          { title: 'Pristine', artist: 'Snail Mail' },
+          { title: 'Show Me How', artist: 'Men I Trust' }
+        ]
+      },
+      {
+        id: 'summer_memory',
+        mood: 'Summer',
+        prompt: 'Song that sounds like your best summer',
+        suggestions: [
+          { title: 'Slide', artist: 'Calvin Harris ft. Frank Ocean' },
+          { title: 'Soweto', artist: 'Victony & Tempoe' },
+          { title: 'Sunflower', artist: 'Post Malone & Swae Lee' },
+          { title: 'iSpy', artist: 'KYLE ft. Lil Yachty' }
+        ]
+      },
+      {
+        id: 'solo_walk',
+        mood: 'Headphones',
+        prompt: 'Headphones-on, walking through the city track',
+        suggestions: [
+          { title: 'Breathe Deeper', artist: 'Tame Impala' },
+          { title: 'Money Trees', artist: 'Kendrick Lamar' },
+          { title: 'Pink + White', artist: 'Frank Ocean' },
+          { title: 'Intimidated', artist: 'KAYTRANADA ft. H.E.R.' }
+        ]
+      },
+      {
+        id: 'guilty_pleasure',
+        mood: 'No Shame',
+        prompt: 'Pop guilty pleasure you defend without apology',
+        suggestions: [
+          { title: 'Toxic', artist: 'Britney Spears' },
+          { title: 'Call Me Maybe', artist: 'Carly Rae Jepsen' },
+          { title: 'Promiscuous', artist: 'Nelly Furtado' },
+          { title: 'Teenage Dream', artist: 'Katy Perry' }
+        ]
+      },
+      {
+        id: 'after_hours_rnb',
+        mood: 'After Hours',
+        prompt: 'Slow-burn R&B track for after midnight',
+        suggestions: [
+          { title: 'Come Through', artist: 'H.E.R. ft. Chris Brown' },
+          { title: 'Earned It', artist: 'The Weeknd' },
+          { title: 'Adorn', artist: 'Miguel' },
+          { title: 'Damage', artist: 'H.E.R.' }
+        ]
+      },
+      {
+        id: 'log_drum_groove',
+        mood: 'Amapiano',
+        prompt: 'Log-drum groove that never misses',
+        suggestions: [
+          { title: 'iPlan', artist: 'Dlala Thukzin' },
+          { title: 'Kwelinye', artist: 'Focalistic & Ch\'cco' },
+          { title: 'Bhebha', artist: 'ShaunMusiq & Ftears' },
+          { title: 'Paris', artist: 'Q-Mark & TpZee' }
+        ]
+      },
+      {
+        id: 'afro_house_sunrise',
+        mood: 'Afro-House',
+        prompt: 'Afro-house track for a sunrise set',
+        suggestions: [
+          { title: 'Drive', artist: 'Black Coffee & David Guetta' },
+          { title: 'More Than Friends', artist: 'Shimza' },
+          { title: 'Kuko', artist: 'Caiiro' },
+          { title: '1000 Nights', artist: 'Da Capo' }
+        ]
+      },
+      {
+        id: 'growing_up',
+        mood: 'Roots',
+        prompt: 'Song that reminds you of growing up',
+        suggestions: [
+          { title: 'Vulindlela', artist: 'Brenda Fassie' },
+          { title: 'Family Affair', artist: 'Mary J. Blige' },
+          { title: 'Return of the Mack', artist: 'Mark Morrison' },
+          { title: 'No Scrubs', artist: 'TLC' }
+        ]
+      },
+      {
+        id: 'confidence_boost',
+        mood: 'Swagger',
+        prompt: 'Instant confidence boost before walking into a room',
+        suggestions: [
+          { title: 'Alien Superstar', artist: 'Beyonce' },
+          { title: 'N95', artist: 'Kendrick Lamar' },
+          { title: 'Gimme The Loot', artist: 'The Notorious B.I.G.' },
+          { title: 'Truth Or Dare', artist: 'Tyla' }
+        ]
+      },
+      {
+        id: 'chill_focus',
+        mood: 'Focus',
+        prompt: 'Track you loop when you need to lock in',
+        suggestions: [
+          { title: 'Luv(sic.) pt3', artist: 'Nujabes' },
+          { title: 'Resonance', artist: 'HOME' },
+          { title: 'Kusanagi', artist: 'ODESZA' },
+          { title: 'Wait for You', artist: 'Bonobo' }
+        ]
+      },
+      {
+        id: 'flight_window',
+        mood: 'Travel',
+        prompt: 'Window seat takeoff song on a long flight',
+        suggestions: [
+          { title: 'Skyfall', artist: 'Adele' },
+          { title: 'Runaway', artist: 'Kanye West' },
+          { title: 'Delilah (pull me out of this)', artist: 'Fred again..' },
+          { title: 'Lost', artist: 'Frank Ocean' }
+        ]
+      },
+      {
+        id: 'car_karaoke',
+        mood: 'Karaoke',
+        prompt: 'Ultimate two-person car karaoke anthem',
+        suggestions: [
+          { title: 'Bohemian Rhapsody', artist: 'Queen' },
+          { title: 'No Air', artist: 'Jordin Sparks & Chris Brown' },
+          { title: 'Empire State Of Mind', artist: 'Jay-Z & Alicia Keys' },
+          { title: 'Africa', artist: 'Toto' }
+        ]
+      },
+      {
+        id: 'bass_test',
+        mood: 'Subwoofer',
+        prompt: 'Track you play to test new speakers',
+        suggestions: [
+          { title: 'A Milli', artist: 'Lil Wayne' },
+          { title: 'SICKO MODE', artist: 'Travis Scott' },
+          { title: 'John Redcorn', artist: 'SiR' },
+          { title: 'Sete', artist: 'K.O ft. Young Stunna' }
+        ]
+      },
+      {
+        id: 'sunday_reset',
+        mood: 'Reset',
+        prompt: 'Clean-the-house Sunday afternoon groove',
+        suggestions: [
+          { title: 'Superstition', artist: 'Stevie Wonder' },
+          { title: 'American Boy', artist: 'Estelle ft. Kanye West' },
+          { title: 'Rush', artist: 'Ayra Starr' },
+          { title: 'Nights Like This', artist: 'Kehlani' }
+        ]
+      },
+      {
+        id: 'first_love_music',
+        mood: 'Day One',
+        prompt: 'Song from the era you first fell in love with music',
+        suggestions: [
+          { title: 'If I Ain\'t Got You', artist: 'Alicia Keys' },
+          { title: 'In Da Club', artist: '50 Cent' },
+          { title: 'Clocks', artist: 'Coldplay' },
+          { title: 'Dilemma', artist: 'Nelly & Kelly Rowland' }
+        ]
+      },
+      {
+        id: 'beat_switch',
+        mood: 'Switch-Up',
+        prompt: 'Song with the hardest beat switch',
+        suggestions: [
+          { title: 'DNA.', artist: 'Kendrick Lamar' },
+          { title: '90210', artist: 'Travis Scott' },
+          { title: 'Pyramids', artist: 'Frank Ocean' },
+          { title: 'Tuscan Leather', artist: 'Drake' }
+        ]
+      },
+      {
+        id: 'indie_escape',
+        mood: 'Daydream',
+        prompt: 'Indie track that feels like escaping the city',
+        suggestions: [
+          { title: '1979', artist: 'The Smashing Pumpkins' },
+          { title: 'Chamber of Reflection', artist: 'Mac DeMarco' },
+          { title: 'Motion Sickness', artist: 'Phoebe Bridgers' },
+          { title: 'Dreams Tonite', artist: 'Alvvays' }
+        ]
+      },
+      {
+        id: 'festival_closing',
+        mood: 'Festival',
+        prompt: 'Closing song of your dream festival set',
+        suggestions: [
+          { title: 'Innerbloom', artist: 'RUFUS DU SOL' },
+          { title: 'One More Time', artist: 'Daft Punk' },
+          { title: 'Marea (we\'ve lost dancing)', artist: 'Fred again..' },
+          { title: 'Sponono', artist: 'Kabza De Small' }
+        ]
+      },
+      {
+        id: 'crew_reunion',
+        mood: 'Crew',
+        prompt: 'Track that instantly reunites the whole group chat',
+        suggestions: [
+          { title: 'Kisses', artist: 'BL3SS & CamrinWatsin' },
+          { title: 'Sister Bettina', artist: 'Mgarimbe' },
+          { title: 'No Hands', artist: 'Waka Flocka Flame' },
+          { title: 'Feelin\' Myself', artist: 'Nicki Minaj & Beyonce' }
+        ]
+      },
+      {
+        id: 'midnight_chill',
+        mood: 'Chill',
+        prompt: 'Soulful groove for winding down late',
+        suggestions: [
+          { title: 'Get You', artist: 'Daniel Caesar ft. Kali Uchis' },
+          { title: 'Cranes in the Sky', artist: 'Solange' },
+          { title: 'Come Over', artist: 'Jorja Smith' },
+          { title: 'Telepatia', artist: 'Kali Uchis' }
+        ]
+      },
+      {
+        id: 'villain_era',
+        mood: 'Dark Mode',
+        prompt: 'Track for your unapologetic villain era',
+        suggestions: [
+          { title: 'Heartless', artist: 'The Weeknd' },
+          { title: 'Monster', artist: 'Kanye West' },
+          { title: 'Bad Guy', artist: 'Billie Eilish' },
+          { title: 'e.r.a.', artist: 'Kelvin Momo' }
+        ]
+      },
+      {
+        id: 'roadtrip_chorus',
+        mood: 'Roadtrip',
+        prompt: 'Chorus everyone in the car has to shout',
+        suggestions: [
+          { title: 'Mr. Jones', artist: 'Counting Crows' },
+          { title: 'All The Stars', artist: 'Kendrick Lamar & SZA' },
+          { title: 'Party in the U.S.A.', artist: 'Miley Cyrus' },
+          { title: 'I Wanna Dance with Somebody', artist: 'Whitney Houston' }
+        ]
+      },
+      {
+        id: 'timeless_sample',
+        mood: 'Sample',
+        prompt: 'Song built around an unforgettable sample',
+        suggestions: [
+          { title: 'Bound 2', artist: 'Kanye West' },
+          { title: 'Pound Cake', artist: 'Drake ft. Jay-Z' },
+          { title: 'Stan', artist: 'Eminem ft. Dido' },
+          { title: 'Juicy', artist: 'The Notorious B.I.G.' }
+        ]
+      },
+      {
+        id: 'beach_breeze',
+        mood: 'Coastline',
+        prompt: 'Salt-air beach day track',
+        suggestions: [
+          { title: 'Peru', artist: 'Fireboy DML & Ed Sheeran' },
+          { title: 'Sunflower', artist: 'Rex Orange County' },
+          { title: 'Calm Down', artist: 'Rema' },
+          { title: 'Island in the Sun', artist: 'Weezer' }
+        ]
+      },
+      {
+        id: 'rough_week',
+        mood: 'Momentum',
+        prompt: 'Song that keeps you locked in during a rough week',
+        suggestions: [
+          { title: '3005', artist: 'Childish Gambino' },
+          { title: 'Count Me Out', artist: 'Kendrick Lamar' },
+          { title: 'Touch the Sky', artist: 'Kanye West' },
+          { title: 'Ngixolele', artist: 'Busta 929' }
+        ]
+      },
+      {
+        id: 'acoustic_stripped',
+        mood: 'Stripped',
+        prompt: 'Stripped-back track that gives instant chills',
+        suggestions: [
+          { title: 'Landslide', artist: 'Fleetwood Mac' },
+          { title: 'Slow Dancing in a Burning Room', artist: 'John Mayer' },
+          { title: 'Skinny Love', artist: 'Bon Iver' },
+          { title: 'Ex-Factor', artist: 'Lauryn Hill' }
+        ]
+      },
+      {
+        id: 'era_2016',
+        mood: '2016 Era',
+        prompt: '2010s track that still sounds ahead of its time',
+        suggestions: [
+          { title: 'Controlla', artist: 'Drake' },
+          { title: 'Starboy', artist: 'The Weeknd' },
+          { title: 'Ultralight Beam', artist: 'Kanye West' },
+          { title: 'Needed Me', artist: 'Rihanna' }
+        ]
+      },
+      {
+        id: 'date_night',
+        mood: 'Date Night',
+        prompt: 'First-date dinner playlist essential',
+        suggestions: [
+          { title: 'Japanese Denim', artist: 'Daniel Caesar' },
+          { title: 'Snooze (Acoustic)', artist: 'SZA' },
+          { title: 'My Boo', artist: 'Usher & Alicia Keys' },
+          { title: 'By Your Side', artist: 'Sade' }
+        ]
+      },
+      {
+        id: 'encore_closer',
+        mood: 'Encore',
+        prompt: 'Final track before the lights come on',
+        suggestions: [
+          { title: 'Purple Rain', artist: 'Prince' },
+          { title: 'We Are Young', artist: 'fun.' },
+          { title: 'As It Was', artist: 'Harry Styles' },
+          { title: 'Khwela', artist: 'Kabza De Small' }
+        ]
+      },
+      {
+        id: 'desert_island',
+        mood: 'Desert Island',
+        prompt: 'One song you could replay forever without skipping',
+        suggestions: [
+          { title: 'Isn\'t She Lovely', artist: 'Stevie Wonder' },
+          { title: 'Supermodel', artist: 'SZA' },
+          { title: 'Sing About Me, I\'m Dying of Thirst', artist: 'Kendrick Lamar' },
+          { title: 'Doo Wop (That Thing)', artist: 'Lauryn Hill' }
+        ]
+      }
+    ];
+
+    // -----------------------------------------------------------------
+    // DOM References & Icons
+    // -----------------------------------------------------------------
+    const p1Chip = document.getElementById('p1-chip');
+    const p2Chip = document.getElementById('p2-chip');
+    const p1Avatar = document.getElementById('p1-avatar');
+    const p2Avatar = document.getElementById('p2-avatar');
+    const p1NameEl = document.getElementById('p1-name');
+    const p2NameEl = document.getElementById('p2-name');
+    const roundBadgeEl = document.getElementById('round-badge');
+    const syncBadgeEl = document.getElementById('sync-badge');
+    const soundBtn = document.getElementById('sound-btn');
+    const deckScroll = document.getElementById('deck-scroll');
+    const deckFooter = document.getElementById('deck-footer');
+
+    const ICONS = {
+      soundOn: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>',
+      soundOff: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>',
+      shuffle: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>',
+      lock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>',
+      tonearm: '<svg width="36" height="92" viewBox="0 0 36 92" fill="none"><circle cx="24" cy="12" r="8" fill="#232634" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/><circle cx="24" cy="12" r="3" fill="#e0a444"/><path d="M24 12 L19 64 L10 80" stroke="#c8ccd8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="6" y="76" width="8" height="12" rx="2" transform="rotate(24 10 82)" fill="#2d3140" stroke="rgba(255,255,255,0.25)" stroke-width="1"/></svg>'
+    };
+
+    // -----------------------------------------------------------------
+    // State & Session Tracking
+    // -----------------------------------------------------------------
+    let p1Id = 'local_player_1';
+    let p2Id = 'solo_player_2';
+    let p1Profile = { id: p1Id, displayName: 'Player 1' };
+    let p2Profile = { id: p2Id, displayName: 'Player 2' };
+
+    let gameState = createEmptyState();
+    let localPromptId = null;
+    let shufflesRemaining = 2;
+    let draftTrack = { title: '', artist: '', note: '' };
+    let revealDraft = null; // Active during Phase 2 Reveal before committing
+    let pendingAsyncPrevRating = 8.0; // Inline rating for opponent's previous round in 2P async
+    let lastRenderedModeKey = '';
+
+    function createEmptyState() {
+      return {
+        round: 1,
+        maxRounds: 3,
+        used_prompt_ids: [],
+        pending_track: null,
+        history: []
+      };
+    }
+
+    function normalizeState(raw) {
+      if (!raw || typeof raw !== 'object') return createEmptyState();
+      const history = Array.isArray(raw.history) ? raw.history : [];
+      const maxRounds = Number(raw.maxRounds) || 3;
+      const round = Math.min(maxRounds, Math.max(1, Number(raw.round) || (history.length + 1)));
+      return {
+        round,
+        maxRounds,
+        used_prompt_ids: Array.isArray(raw.used_prompt_ids) ? [...raw.used_prompt_ids] : [],
+        pending_track: raw.pending_track && typeof raw.pending_track === 'object' ? { ...raw.pending_track } : null,
+        history
+      };
+    }
+
+    function syncSoundIcon() {
+      soundBtn.innerHTML = SoundFX.muted ? ICONS.soundOff : ICONS.soundOn;
+    }
+
+    soundBtn.addEventListener('click', () => {
+      SoundFX.toggleMute();
+      syncSoundIcon();
+      SoundFX.playKeyTap?.();
+    });
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getInitials(name) {
+      const parts = String(name || 'P').trim().split(/\s+/);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return (parts[0] || 'P').slice(0, 2).toUpperCase();
+    }
+
+    function extractPlayers(meta = GameBridge.state) {
+      const players = Array.isArray(meta?.players) ? meta.players : [];
+      const profiles = Array.isArray(meta?.playerProfiles) ? meta.playerProfiles : [];
+
+      p1Id = players[0] || 'local_player_1';
+      p2Id = players[1] || 'solo_player_2';
+      if (p1Id === p2Id) p2Id = 'solo_player_2';
+
+      const findProf = (uid, fallbackName) => {
+        const found = profiles.find((p) => p && p.id === uid);
+        const name = found?.displayName || found?.username || fallbackName;
+        return { id: uid, displayName: name };
+      };
+
+      p1Profile = findProf(p1Id, 'Player 1');
+      p2Profile = findProf(p2Id, 'Player 2');
+
+      p1Avatar.textContent = getInitials(p1Profile.displayName);
+      p2Avatar.textContent = getInitials(p2Profile.displayName);
+      p1NameEl.textContent = p1Profile.displayName;
+      p2NameEl.textContent = p2Profile.displayName;
+    }
+
+    function isSoloMode() {
+      const meta = GameBridge.state || {};
+      return Boolean(
+        meta.isSolo ||
+          GameBridge.passAndPlay ||
+          p2Id === 'solo_player_2' ||
+          p1Id === p2Id
+      );
+    }
+
+    function getActiveUserId() {
+      const meta = GameBridge.state || {};
+      if (isSoloMode()) {
+        return meta.turnUserId || meta.myUserId || p1Id;
+      }
+      return meta.myUserId || p1Id;
+    }
+
+    function getPlayerName(uid) {
+      return uid === p1Id ? p1Profile.displayName : p2Profile.displayName;
+    }
+
+    function getOpponentId(uid) {
+      return uid === p1Id ? p2Id : p1Id;
+    }
+
+    function getPromptById(id) {
+      return PROMPT_DECK.find((p) => p.id === id) || PROMPT_DECK[0];
+    }
+
+    function pickUnusedPrompt(excludeIds = []) {
+      const excluded = new Set(excludeIds);
+      const pool = PROMPT_DECK.filter((p) => !excluded.has(p.id));
+      const source = pool.length > 0 ? pool : PROMPT_DECK;
+      return source[Math.floor(Math.random() * source.length)];
+    }
+
+    function ensureLocalPrompt() {
+      if (gameState.pending_track?.promptId) {
+        localPromptId = gameState.pending_track.promptId;
+        return getPromptById(localPromptId);
+      }
+      const usedSet = new Set(gameState.used_prompt_ids || []);
+      if (!localPromptId || usedSet.has(localPromptId)) {
+        const chosen = pickUnusedPrompt(gameState.used_prompt_ids || []);
+        localPromptId = chosen.id;
+      }
+      return getPromptById(localPromptId);
+    }
+
+    // -----------------------------------------------------------------
+    // Deterministic Color-Hashed Vinyl Center Label Generator
+    // -----------------------------------------------------------------
+    function hashString(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function getVinylArtSpec(title, artist) {
+      const cleanTitle = String(title || '').trim();
+      const cleanArtist = String(artist || '').trim();
+      const seedKey = `${cleanTitle.toLowerCase()}|${cleanArtist.toLowerCase()}`;
+      if (!cleanTitle && !cleanArtist) {
+        return {
+          bg: '#232634',
+          accent: '#e0a444',
+          ink: '#f4f4f5',
+          pattern: 0,
+          initials: 'AUX'
+        };
+      }
+      const h = hashString(seedKey);
+      const palette = [
+        { bg: '#c94c38', accent: '#f6d27a', ink: '#fffaf2' }, // Studio vermilion
+        { bg: '#255c99', accent: '#f2be66', ink: '#f4f7fb' }, // Cobalt pressing
+        { bg: '#1e6b52', accent: '#e7d28b', ink: '#f2faf6' }, // Emerald wax
+        { bg: '#c27d2c', accent: '#1d1e26', ink: '#14151b' }, // Burnished ochre
+        { bg: '#7b3e65', accent: '#f3c178', ink: '#fcf6fa' }, // Deep plum
+        { bg: '#1f6e78', accent: '#f0b86e', ink: '#f3fbfc' }, // Slate teal
+        { bg: '#b0485b', accent: '#f5dec9', ink: '#fff7f8' }, // Dusty rosewood
+        { bg: '#384b6b', accent: '#e59866', ink: '#f5f7fb' }  // Midnight indigo-slate
+      ];
+      const colors = palette[h % palette.length];
+      const pattern = (h >>> 4) % 5;
+      const initials = (cleanTitle[0] || 'A').toUpperCase() + (cleanArtist[0] || 'X').toUpperCase();
+      return { ...colors, pattern, initials };
+    }
+
+    function renderVinylDiscHTML({ title = '', artist = '', spinClass = 'spinning', sizeClass = '' } = {}) {
+      const art = getVinylArtSpec(title, artist);
+      let patternSvg = '';
+      if (art.pattern === 0) {
+        patternSvg = `
+          <circle cx="50" cy="50" r="38" fill="none" stroke="${art.accent}" stroke-width="3" stroke-opacity="0.85"/>
+          <circle cx="50" cy="50" r="24" fill="none" stroke="${art.ink}" stroke-width="1.5" stroke-opacity="0.5"/>
+        `;
+      } else if (art.pattern === 1) {
+        patternSvg = `
+          <path d="M0 50 L100 50 L100 100 L0 100 Z" fill="${art.accent}" fill-opacity="0.85"/>
+          <circle cx="50" cy="50" r="36" fill="none" stroke="${art.ink}" stroke-width="2" stroke-opacity="0.45"/>
+        `;
+      } else if (art.pattern === 2) {
+        patternSvg = `
+          <path d="M50 50 L50 0 L84 14 Z" fill="${art.accent}" fill-opacity="0.78"/>
+          <path d="M50 50 L50 100 L16 86 Z" fill="${art.accent}" fill-opacity="0.78"/>
+          <circle cx="50" cy="50" r="42" fill="none" stroke="${art.ink}" stroke-width="1.5" stroke-opacity="0.35"/>
+        `;
+      } else if (art.pattern === 3) {
+        patternSvg = `
+          <path d="M12 36 Q50 14 88 36" fill="none" stroke="${art.accent}" stroke-width="4" stroke-linecap="round"/>
+          <path d="M12 64 Q50 86 88 64" fill="none" stroke="${art.ink}" stroke-width="3" stroke-linecap="round" stroke-opacity="0.6"/>
+        `;
+      } else {
+        patternSvg = `
+          <rect x="14" y="14" width="32" height="32" rx="4" fill="${art.accent}" fill-opacity="0.82"/>
+          <circle cx="68" cy="68" r="14" fill="${art.ink}" fill-opacity="0.35"/>
+        `;
+      }
+
+      return `
+        <div class="vinyl-disc ${spinClass} ${sizeClass}">
+          <div class="vinyl-sheen"></div>
+          <div class="vinyl-label" style="background:${art.bg}">
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <rect width="100" height="100" fill="${art.bg}"/>
+              ${patternSvg}
+              <text x="50" y="25" text-anchor="middle" fill="${art.ink}" font-size="11" font-weight="800" font-family="ui-monospace, monospace" opacity="0.88">${escapeHtml(art.initials)}</text>
+            </svg>
+          </div>
+          <div class="vinyl-spindle"></div>
+        </div>
+      `;
+    }
+
+    // -----------------------------------------------------------------
+    // Scoring & Helpers
+    // -----------------------------------------------------------------
+    function computeRoundVibeScore(r1, r2) {
+      const vals = [r1, r2].filter((v) => typeof v === 'number' && !Number.isNaN(v));
+      if (vals.length === 0) return 80;
+      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+      return Math.round(avg * 10);
+    }
+
+    function computeOverallSync(history) {
+      if (!Array.isArray(history) || history.length === 0) return null;
+      const sum = history.reduce((acc, item) => acc + (Number(item.vibeScore) || 0), 0);
+      return Math.round(sum / history.length);
+    }
+
+    function computePlayerAverages(history) {
+      const p1Scores = [];
+      const p2Scores = [];
+      (history || []).forEach((item) => {
+        if (typeof item.p2RatingOfP1 === 'number') p1Scores.push(item.p2RatingOfP1);
+        if (typeof item.p1RatingOfP2 === 'number') p2Scores.push(item.p1RatingOfP2);
+      });
+      const avg = (arr) => (arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length) : 0);
+      return {
+        p1Avg: avg(p1Scores),
+        p2Avg: avg(p2Scores)
+      };
+    }
+
+    function getSyncTier(pct) {
+      if (pct >= 88) return 'Shared Frequency';
+      if (pct >= 74) return 'Locked In';
+      if (pct >= 58) return 'Curated Contrast';
+      return 'Opposite Poles';
+    }
+
+    function formatRating(val) {
+      const n = Number(val);
+      return Number.isFinite(n) ? n.toFixed(1) : '—';
+    }
+
+    function formatNoteHtml(note) {
+      const trimmed = String(note || '').trim();
+      if (!trimmed) return '';
+      if (/^https?:\/\/\S+$/i.test(trimmed)) {
+        const safeUrl = escapeHtml(trimmed);
+        return `<div class="reveal-track-note"><a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a></div>`;
+      }
+      return `<div class="reveal-track-note">"${escapeHtml(trimmed)}"</div>`;
+    }
+
+    function hasMissingAsyncRatingForMe(uid) {
+      if (isSoloMode()) return false;
+      const hist = gameState.history || [];
+      if (hist.length === 0) return false;
+      const last = hist[hist.length - 1];
+      if (uid === p1Id && last.p1RatingOfP2 == null) return true;
+      if (uid === p2Id && last.p2RatingOfP1 == null) return true;
+      return false;
+    }
+
+    // -----------------------------------------------------------------
+    // 16:9 Snapshot Generator (SnapshotRenderer.js?v=15 + Built-In Fallback)
+    // -----------------------------------------------------------------
+    function generateSnapshotCanvas(opts) {
+      if (SharedSnapshotRenderer && typeof SharedSnapshotRenderer.renderSnapshot === 'function') {
+        try {
+          return SharedSnapshotRenderer.renderSnapshot(opts);
+        } catch (err) {
+          console.warn('[PassTheAux] SharedSnapshotRenderer fallback:', err);
+        }
+      }
+      return renderFallbackSnapshotCanvas(opts);
+    }
+
+    function renderFallbackSnapshotCanvas(opts = {}) {
+      const W = 640;
+      const H = 360;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return canvas;
+
+      const accent = opts.accentColor || '#e0a444';
+      const bg = ctx.createRadialGradient(W * 0.5, H * 0.3, 20, W * 0.5, H * 0.5, W * 0.72);
+      bg.addColorStop(0, '#161824');
+      bg.addColorStop(1, '#0a0b10');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Card frame
+      const x = 32;
+      const y = 26;
+      const w = W - 64;
+      const h = H - 52;
+      const r = 20;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      ctx.fillStyle = '#13151e';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+
+      // Header labels
+      ctx.fillStyle = accent;
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(opts.title || 'PASS THE AUX'), 56, 56);
+
+      ctx.fillStyle = '#d4d4d8';
+      ctx.font = '700 12px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(String(opts.badgeText || ''), W - 56, 56);
+
+      // Subtle vinyl motif right side
+      ctx.save();
+      ctx.translate(W - 118, H * 0.52);
+      ctx.beginPath();
+      ctx.arc(0, 0, 56, 0, Math.PI * 2);
+      ctx.fillStyle = '#0c0d12';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#0a0b10';
+      ctx.fill();
+      ctx.restore();
+
+      // Prompt text wrapped
+      const maxTextW = W - 220;
+      const words = String(opts.promptText || '').split(/\s+/);
+      const lines = [];
+      let cur = '';
+      ctx.font = '700 20px -apple-system, BlinkMacSystemFont, sans-serif';
+      for (const word of words) {
+        const test = cur ? `${cur} ${word}` : word;
+        if (ctx.measureText(test).width <= maxTextW) {
+          cur = test;
+        } else {
+          if (cur) lines.push(cur);
+          cur = word;
+          if (lines.length === 3) break;
+        }
+      }
+      if (cur && lines.length < 3) lines.push(cur);
+
+      ctx.fillStyle = '#f4f4f5';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, 56, 108 + idx * 28);
+      });
+
+      if (opts.subText) {
+        ctx.fillStyle = accent;
+        ctx.font = '600 14px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(String(opts.subText), 56, 212);
+      }
+
+      ctx.fillStyle = '#a1a1aa';
+      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      if (opts.leftPill) ctx.fillText(String(opts.leftPill), 56, 296);
+      if (opts.rightPill) {
+        ctx.textAlign = 'right';
+        ctx.fillText(String(opts.rightPill), W - 56, 296);
+      }
+
+      return canvas;
+    }
+
+    // -----------------------------------------------------------------
+    // Top Bar Update
+    // -----------------------------------------------------------------
+    function updateTopBar(activeId, isCompleted) {
+      const displayRound = isCompleted
+        ? gameState.maxRounds
+        : Math.min(gameState.maxRounds, gameState.history.length + 1);
+
+      roundBadgeEl.textContent = `R${displayRound}/${gameState.maxRounds}`;
+
+      const syncPct = computeOverallSync(gameState.history);
+      if (syncPct !== null) {
+        syncBadgeEl.textContent = `${syncPct}%`;
+        syncBadgeEl.classList.remove('hidden-el');
+        syncBadgeEl.classList.toggle('high', syncPct >= 75);
+      } else {
+        syncBadgeEl.classList.add('hidden-el');
+      }
+
+      if (isCompleted) {
+        p1Chip.classList.remove('is-turn', 'inactive');
+        p2Chip.classList.remove('is-turn', 'inactive');
+      } else {
+        const turnId = GameBridge.state?.turnUserId || activeId;
+        const p1Turn = turnId === p1Id;
+        p1Chip.classList.toggle('is-turn', p1Turn);
+        p1Chip.classList.toggle('inactive', !p1Turn);
+        p2Chip.classList.toggle('is-turn', !p1Turn);
+        p2Chip.classList.toggle('inactive', p1Turn);
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // Render Views
+    // -----------------------------------------------------------------
+    function renderUI() {
+      const meta = GameBridge.state || {};
+      const activeId = getActiveUserId();
+      const isCompleted = meta.status === 'completed' || gameState.history.length >= gameState.maxRounds;
+      const isMyTurn = !isCompleted && !GameBridge.isLocked && (isSoloMode() || meta.myUserId === meta.turnUserId);
+
+      updateTopBar(activeId, isCompleted);
+
+      if (isCompleted) {
+        renderMixtapeSummary();
+        return;
+      }
+
+      if (!isMyTurn) {
+        renderSpectatingView();
+        return;
+      }
+
+      if (revealDraft) {
+        renderRevealView();
+        return;
+      }
+
+      if (gameState.pending_track) {
+        renderPhaseTwoEntry();
+        return;
+      }
+
+      renderPhaseOneEntry(activeId);
+    }
+
+    function renderPhaseOneEntry(activeId) {
+      const promptObj = ensureLocalPrompt();
+      const roundNum = Math.min(gameState.maxRounds, gameState.history.length + 1);
+      const showPrevRate = hasMissingAsyncRatingForMe(activeId);
+      const lastDuel = showPrevRate ? gameState.history[gameState.history.length - 1] : null;
+      const oppPrevTrack = lastDuel
+        ? (activeId === p1Id ? lastDuel.p2Track : lastDuel.p1Track)
+        : null;
+      const oppPrevName = lastDuel
+        ? (activeId === p1Id ? p2Profile.displayName : p1Profile.displayName)
+        : '';
+
+      const modeKey = `p1_${roundNum}_${promptObj.id}_${shufflesRemaining}_${showPrevRate ? 'rate' : 'no'}`;
+      const shouldFocus = modeKey !== lastRenderedModeKey;
+      lastRenderedModeKey = modeKey;
+
+      deckScroll.innerHTML = `
+        ${showPrevRate && oppPrevTrack ? `
+          <div class="prev-duel-strip">
+            <div class="prev-duel-head">
+              <span>Round ${lastDuel.round} · Rate ${escapeHtml(oppPrevName)}'s pick</span>
+              <span class="tabular" id="prev-rate-val" style="color:var(--amber-bright);font-weight:700;">${pendingAsyncPrevRating.toFixed(1)}/10</span>
+            </div>
+            <div class="prev-duel-track">${escapeHtml(oppPrevTrack.title)} — <span style="color:var(--text-secondary);font-weight:500;">${escapeHtml(oppPrevTrack.artist)}</span></div>
+            <input type="range" class="studio-fader" id="prev-async-fader" min="1" max="10" step="0.5" value="${pendingAsyncPrevRating}" aria-label="Rate opponent's previous track" />
+          </div>
+        ` : ''}
+
+        <div class="prompt-header">
+          <div class="prompt-meta-row">
+            <span class="mood-pill">${escapeHtml(promptObj.mood)}</span>
+            <button type="button" class="shuffle-btn" id="shuffle-btn" ${shufflesRemaining <= 0 ? 'disabled' : ''}>
+              ${ICONS.shuffle} Shuffle · ${shufflesRemaining}
+            </button>
+          </div>
+          <h1 class="prompt-title">${escapeHtml(promptObj.prompt)}</h1>
+        </div>
+
+        <div class="platter-stage">
+          <div class="turntable-platter">
+            <div id="live-vinyl-mount">
+              ${renderVinylDiscHTML({
+                title: draftTrack.title,
+                artist: draftTrack.artist,
+                spinClass: draftTrack.title || draftTrack.artist ? 'spinning' : 'spinning-slow'
+              })}
+            </div>
+          </div>
+          <div class="tonearm ${draftTrack.title || draftTrack.artist ? '' : 'parked'}" id="tonearm-el">
+            ${ICONS.tonearm}
+          </div>
+        </div>
+
+        ${renderTrackInputsHTML(promptObj)}
+      `;
+
+      deckFooter.innerHTML = `
+        <button type="button" class="primary-cta" id="queue-btn" ${canSubmitDraft() ? '' : 'disabled'}>
+          Queue Track
+        </button>
+      `;
+
+      bindTrackInputHandlers(promptObj, 'queue-btn');
+
+      const shuffleBtn = document.getElementById('shuffle-btn');
+      if (shuffleBtn) {
+        shuffleBtn.addEventListener('click', () => {
+          if (shufflesRemaining <= 0) return;
+          shufflesRemaining--;
+          SoundFX.playCardShuffle?.();
+          const next = pickUnusedPrompt([...(gameState.used_prompt_ids || []), localPromptId]);
+          localPromptId = next.id;
+          renderPhaseOneEntry(activeId);
+        });
+      }
+
+      const prevFader = document.getElementById('prev-async-fader');
+      if (prevFader) {
+        prevFader.addEventListener('input', () => {
+          const val = parseFloat(prevFader.value);
+          if (val !== pendingAsyncPrevRating) {
+            pendingAsyncPrevRating = val;
+            SoundFX.playDialTick?.();
+            const valEl = document.getElementById('prev-rate-val');
+            if (valEl) valEl.textContent = `${val.toFixed(1)}/10`;
+          }
+        });
+      }
+
+      document.getElementById('queue-btn').addEventListener('click', () => {
+        if (!canSubmitDraft()) return;
+        commitPhaseOneTrack(activeId, promptObj);
+      });
+
+      if (shouldFocus) {
+        const titleEl = document.getElementById('input-title');
+        if (titleEl && !draftTrack.title) {
+          // Avoid jarring virtual keyboard jump on mobile; keep clean without forced focus
+        }
+      }
+    }
+
+    function renderPhaseTwoEntry() {
+      const pending = gameState.pending_track;
+      const promptObj = getPromptById(pending.promptId);
+      const firstPlayerName = pending.firstPlayerName || getPlayerName(pending.firstPlayerId);
+      lastRenderedModeKey = `p2_${pending.round}_${pending.promptId}`;
+
+      deckScroll.innerHTML = `
+        <div class="prompt-header">
+          <div class="prompt-meta-row">
+            <span class="mood-pill">${escapeHtml(pending.mood || promptObj.mood)}</span>
+            <span class="round-badge">Round ${pending.round} of ${gameState.maxRounds}</span>
+          </div>
+          <h1 class="prompt-title">${escapeHtml(pending.prompt || promptObj.prompt)}</h1>
+        </div>
+
+        <div class="platter-stage">
+          <div class="mystery-wrap">
+            <div class="mystery-sleeve">
+              <div class="sleeve-lock-badge">${ICONS.lock}</div>
+              <div class="sleeve-label">${escapeHtml(firstPlayerName)}'s Track Queued</div>
+            </div>
+            <div class="mystery-vinyl-peek">
+              ${renderVinylDiscHTML({ title: '', artist: '', spinClass: 'spinning-slow' })}
+            </div>
+          </div>
+        </div>
+
+        ${renderTrackInputsHTML(promptObj)}
+      `;
+
+      deckFooter.innerHTML = `
+        <button type="button" class="primary-cta" id="drop-btn" ${canSubmitDraft() ? '' : 'disabled'}>
+          Drop Both Tracks
+        </button>
+      `;
+
+      bindTrackInputHandlers(promptObj, 'drop-btn');
+
+      document.getElementById('drop-btn').addEventListener('click', () => {
+        if (!canSubmitDraft()) return;
+        openSimultaneousReveal();
+      });
+    }
+
+    function renderTrackInputsHTML(promptObj) {
+      const suggestions = Array.isArray(promptObj?.suggestions) ? promptObj.suggestions : [];
+      return `
+        <div class="track-form">
+          <div class="input-row-2">
+            <input
+              type="text"
+              class="studio-input"
+              id="input-title"
+              maxlength="55"
+              autocomplete="off"
+              placeholder="Song title"
+              value="${escapeHtml(draftTrack.title)}"
+            />
+            <input
+              type="text"
+              class="studio-input"
+              id="input-artist"
+              maxlength="45"
+              autocomplete="off"
+              placeholder="Artist"
+              value="${escapeHtml(draftTrack.artist)}"
+            />
+          </div>
+          <input
+            type="text"
+            class="studio-input"
+            id="input-note"
+            maxlength="70"
+            autocomplete="off"
+            placeholder="Note or link (optional)"
+            value="${escapeHtml(draftTrack.note)}"
+          />
+        </div>
+
+        <div class="quick-grid" id="quick-grid">
+          ${suggestions.map((item, idx) => {
+            const isSelected =
+              draftTrack.title.trim().toLowerCase() === item.title.toLowerCase() &&
+              draftTrack.artist.trim().toLowerCase() === item.artist.toLowerCase();
+            return `
+              <button type="button" class="quick-chip ${isSelected ? 'selected' : ''}" data-sug-idx="${idx}">
+                <span class="quick-title">${escapeHtml(item.title)}</span>
+                <span class="quick-artist">${escapeHtml(item.artist)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function canSubmitDraft() {
+      return draftTrack.title.trim().length > 0 && draftTrack.artist.trim().length > 0;
+    }
+
+    function refreshLiveVinylAndCta(ctaId) {
+      const mount = document.getElementById('live-vinyl-mount');
+      if (mount) {
+        const hasTrack = Boolean(draftTrack.title.trim() || draftTrack.artist.trim());
+        mount.innerHTML = renderVinylDiscHTML({
+          title: draftTrack.title,
+          artist: draftTrack.artist,
+          spinClass: hasTrack ? 'spinning' : 'spinning-slow'
+        });
+        const tonearm = document.getElementById('tonearm-el');
+        if (tonearm) {
+          tonearm.classList.toggle('parked', !hasTrack);
+        }
+      }
+      const cta = document.getElementById(ctaId);
+      if (cta) {
+        cta.disabled = !canSubmitDraft();
+      }
+    }
+
+    function bindTrackInputHandlers(promptObj, ctaId) {
+      const titleInput = document.getElementById('input-title');
+      const artistInput = document.getElementById('input-artist');
+      const noteInput = document.getElementById('input-note');
+      const quickGrid = document.getElementById('quick-grid');
+
+      const syncQuickHighlight = () => {
+        if (!quickGrid) return;
+        const suggestions = promptObj?.suggestions || [];
+        quickGrid.querySelectorAll('.quick-chip').forEach((btn) => {
+          const idx = Number(btn.getAttribute('data-sug-idx'));
+          const item = suggestions[idx];
+          const match =
+            item &&
+            draftTrack.title.trim().toLowerCase() === item.title.toLowerCase() &&
+            draftTrack.artist.trim().toLowerCase() === item.artist.toLowerCase();
+          btn.classList.toggle('selected', Boolean(match));
+        });
+      };
+
+      titleInput?.addEventListener('input', () => {
+        draftTrack.title = titleInput.value;
+        syncQuickHighlight();
+        refreshLiveVinylAndCta(ctaId);
+      });
+
+      artistInput?.addEventListener('input', () => {
+        draftTrack.artist = artistInput.value;
+        syncQuickHighlight();
+        refreshLiveVinylAndCta(ctaId);
+      });
+
+      noteInput?.addEventListener('input', () => {
+        draftTrack.note = noteInput.value;
+      });
+
+      quickGrid?.addEventListener('click', (e) => {
+        const chip = e.target.closest('.quick-chip');
+        if (!chip) return;
+        const idx = Number(chip.getAttribute('data-sug-idx'));
+        const item = promptObj?.suggestions?.[idx];
+        if (!item) return;
+        SoundFX.playKeyTap?.();
+        draftTrack.title = item.title;
+        draftTrack.artist = item.artist;
+        if (titleInput) titleInput.value = item.title;
+        if (artistInput) artistInput.value = item.artist;
+        syncQuickHighlight();
+        refreshLiveVinylAndCta(ctaId);
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Simultaneous Vinyl Sleeve Reveal & Studio Fader Rating
+    // -----------------------------------------------------------------
+    function openSimultaneousReveal() {
+      const pending = gameState.pending_track;
+      if (!pending) return;
+
+      const activeId = getActiveUserId();
+      const secondTrack = {
+        title: draftTrack.title.trim().slice(0, 55),
+        artist: draftTrack.artist.trim().slice(0, 45),
+        note: draftTrack.note.trim().slice(0, 70)
+      };
+
+      revealDraft = {
+        round: pending.round,
+        promptId: pending.promptId,
+        mood: pending.mood,
+        prompt: pending.prompt,
+        firstPlayerId: pending.firstPlayerId,
+        firstPlayerName: pending.firstPlayerName || getPlayerName(pending.firstPlayerId),
+        firstTrack: {
+          title: pending.title,
+          artist: pending.artist,
+          note: pending.note || ''
+        },
+        secondPlayerId: activeId,
+        secondPlayerName: getPlayerName(activeId),
+        secondTrack,
+        ratingOfFirst: 8.5,
+        ratingOfSecond: isSoloMode() ? 8.5 : null
+      };
+
+      draftTrack = { title: '', artist: '', note: '' };
+      SoundFX.playRevealFlip?.();
+      SoundFX.playSyncChime?.();
+      renderRevealView();
+    }
+
+    function renderRevealView() {
+      if (!revealDraft) return;
+      const solo = isSoloMode();
+      const roundVibe = computeRoundVibeScore(
+        revealDraft.ratingOfFirst,
+        solo ? revealDraft.ratingOfSecond : null
+      );
+
+      lastRenderedModeKey = `reveal_${revealDraft.round}`;
+
+      deckScroll.innerHTML = `
+        <div class="prompt-header">
+          <div class="prompt-meta-row">
+            <span class="mood-pill">${escapeHtml(revealDraft.mood)}</span>
+            <span class="round-badge">Round ${revealDraft.round} Reveal</span>
+          </div>
+          <h1 class="prompt-title">${escapeHtml(revealDraft.prompt)}</h1>
+        </div>
+
+        <div class="duel-grid">
+          <div class="reveal-card">
+            <div class="reveal-owner">${escapeHtml(revealDraft.firstPlayerName)}</div>
+            <div class="reveal-vinyl-slot">
+              ${renderVinylDiscHTML({
+                title: revealDraft.firstTrack.title,
+                artist: revealDraft.firstTrack.artist,
+                spinClass: 'spinning'
+              })}
+            </div>
+            <div>
+              <div class="reveal-track-title">${escapeHtml(revealDraft.firstTrack.title)}</div>
+              <div class="reveal-track-artist">${escapeHtml(revealDraft.firstTrack.artist)}</div>
+            </div>
+            ${formatNoteHtml(revealDraft.firstTrack.note)}
+          </div>
+
+          <div class="reveal-card">
+            <div class="reveal-owner">${escapeHtml(revealDraft.secondPlayerName)}</div>
+            <div class="reveal-vinyl-slot">
+              ${renderVinylDiscHTML({
+                title: revealDraft.secondTrack.title,
+                artist: revealDraft.secondTrack.artist,
+                spinClass: 'spinning'
+              })}
+            </div>
+            <div>
+              <div class="reveal-track-title">${escapeHtml(revealDraft.secondTrack.title)}</div>
+              <div class="reveal-track-artist">${escapeHtml(revealDraft.secondTrack.artist)}</div>
+            </div>
+            ${formatNoteHtml(revealDraft.secondTrack.note)}
+          </div>
+        </div>
+
+        <div class="fader-box">
+          <div class="fader-head">
+            <span class="fader-who">Rate <strong>${escapeHtml(revealDraft.firstPlayerName)}</strong>'s track</span>
+            <span class="fader-readout" id="fader-val-1">${revealDraft.ratingOfFirst.toFixed(1)}<span> / 10</span></span>
+          </div>
+          <input type="range" class="studio-fader" id="studio-fader-1" min="1" max="10" step="0.5" value="${revealDraft.ratingOfFirst}" aria-label="Rate first player track" />
+          <div class="fader-scale">
+            <span>1</span><span>3</span><span>5</span><span>7</span><span>10</span>
+          </div>
+        </div>
+
+        ${solo ? `
+          <div class="fader-box">
+            <div class="fader-head">
+              <span class="fader-who">Rate <strong>${escapeHtml(revealDraft.secondPlayerName)}</strong>'s track</span>
+              <span class="fader-readout" id="fader-val-2">${revealDraft.ratingOfSecond.toFixed(1)}<span> / 10</span></span>
+            </div>
+            <input type="range" class="studio-fader" id="studio-fader-2" min="1" max="10" step="0.5" value="${revealDraft.ratingOfSecond}" aria-label="Rate second player track" />
+            <div class="fader-scale">
+              <span>1</span><span>3</span><span>5</span><span>7</span><span>10</span>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="vibe-strip">
+          <span class="vibe-strip-label">Aux Vibe Score</span>
+          <span class="vibe-strip-val" id="vibe-score-val">${roundVibe}%</span>
+        </div>
+      `;
+
+      deckFooter.innerHTML = `
+        <button type="button" class="primary-cta emerald" id="lock-rating-btn">
+          Lock Rating &amp; Continue →
+        </button>
+      `;
+
+      const updateVibeDisplay = () => {
+        const vibe = computeRoundVibeScore(
+          revealDraft.ratingOfFirst,
+          solo ? revealDraft.ratingOfSecond : null
+        );
+        const vibeEl = document.getElementById('vibe-score-val');
+        if (vibeEl) vibeEl.textContent = `${vibe}%`;
+      };
+
+      const fader1 = document.getElementById('studio-fader-1');
+      fader1?.addEventListener('input', () => {
+        const val = parseFloat(fader1.value);
+        if (val !== revealDraft.ratingOfFirst) {
+          revealDraft.ratingOfFirst = val;
+          SoundFX.playDialTick?.();
+          const out = document.getElementById('fader-val-1');
+          if (out) out.innerHTML = `${val.toFixed(1)}<span> / 10</span>`;
+          updateVibeDisplay();
+        }
+      });
+
+      const fader2 = document.getElementById('studio-fader-2');
+      fader2?.addEventListener('input', () => {
+        const val = parseFloat(fader2.value);
+        if (val !== revealDraft.ratingOfSecond) {
+          revealDraft.ratingOfSecond = val;
+          SoundFX.playDialTick?.();
+          const out = document.getElementById('fader-val-2');
+          if (out) out.innerHTML = `${val.toFixed(1)}<span> / 10</span>`;
+          updateVibeDisplay();
+        }
+      });
+
+      document.getElementById('lock-rating-btn').addEventListener('click', lockRatingAndContinue);
+    }
+
+    // -----------------------------------------------------------------
+    // Turn Transitions & Commits
+    // -----------------------------------------------------------------
+    function commitPhaseOneTrack(activeId, promptObj) {
+      const updatedHistory = gameState.history.map((h) => ({ ...h }));
+      if (hasMissingAsyncRatingForMe(activeId) && updatedHistory.length > 0) {
+        const last = updatedHistory[updatedHistory.length - 1];
+        if (activeId === p1Id) last.p1RatingOfP2 = pendingAsyncPrevRating;
+        else last.p2RatingOfP1 = pendingAsyncPrevRating;
+        last.vibeScore = computeRoundVibeScore(last.p2RatingOfP1, last.p1RatingOfP2);
+      }
+
+      const roundNum = Math.min(gameState.maxRounds, updatedHistory.length + 1);
+      const firstName = getPlayerName(activeId);
+      const oppId = getOpponentId(activeId);
+      const oppName = getPlayerName(oppId);
+
+      const usedIds = Array.from(new Set([...(gameState.used_prompt_ids || []), promptObj.id]));
+      const nextState = {
+        round: roundNum,
+        maxRounds: gameState.maxRounds,
+        used_prompt_ids: usedIds,
+        pending_track: {
+          round: roundNum,
+          promptId: promptObj.id,
+          mood: promptObj.mood,
+          prompt: promptObj.prompt,
+          firstPlayerId: activeId,
+          firstPlayerName: firstName,
+          title: draftTrack.title.trim().slice(0, 55),
+          artist: draftTrack.artist.trim().slice(0, 45),
+          note: draftTrack.note.trim().slice(0, 70)
+        },
+        history: updatedHistory
+      };
+
+      SoundFX.playFlagLock?.();
+      draftTrack = { title: '', artist: '', note: '' };
+      shufflesRemaining = 2;
+      localPromptId = null;
+      gameState = nextState;
+
+      // Strictly keep queued song title & artist hidden on 16:9 snapshot canvas
+      const snapCanvas = generateSnapshotCanvas({
+        bgStart: '#141722',
+        bgEnd: '#0a0b10',
+        accentColor: '#e0a444',
+        title: 'PASS THE AUX',
+        badgeText: `ROUND ${roundNum}/${nextState.maxRounds}`,
+        promptText: promptObj.prompt,
+        subText: `${firstName} queued a blind track`,
+        leftPill: promptObj.mood,
+        rightPill: `Pass to ${oppName}`,
+        progressRatio: roundNum / nextState.maxRounds
+      });
+
+      GameBridge.commitTurn({
+        lastMove: { type: 'QUEUE_TRACK', round: roundNum, playerId: activeId },
+        currentState: nextState,
+        nextTurnUserId: oppId,
+        status: 'active',
+        winnerId: null,
+        canvas: snapCanvas
+      });
+    }
+
+    function lockRatingAndContinue() {
+      if (!revealDraft) return;
+      const solo = isSoloMode();
+      const firstIsP1 = revealDraft.firstPlayerId === p1Id;
+
+      const p1Track = firstIsP1 ? revealDraft.firstTrack : revealDraft.secondTrack;
+      const p2Track = firstIsP1 ? revealDraft.secondTrack : revealDraft.firstTrack;
+      const p2RatingOfP1 = firstIsP1 ? revealDraft.ratingOfFirst : (solo ? revealDraft.ratingOfSecond : null);
+      const p1RatingOfP2 = firstIsP1 ? (solo ? revealDraft.ratingOfSecond : null) : revealDraft.ratingOfFirst;
+
+      const vibeScore = computeRoundVibeScore(p2RatingOfP1, p1RatingOfP2);
+
+      const completedEntry = {
+        round: revealDraft.round,
+        promptId: revealDraft.promptId,
+        mood: revealDraft.mood,
+        prompt: revealDraft.prompt,
+        p1Id,
+        p1Name: p1Profile.displayName,
+        p1Track,
+        p2Id,
+        p2Name: p2Profile.displayName,
+        p2Track,
+        p2RatingOfP1,
+        p1RatingOfP2,
+        vibeScore
+      };
+
+      const nextHistory = [...(gameState.history || []), completedEntry];
+      const usedIds = Array.from(new Set([...(gameState.used_prompt_ids || []), revealDraft.promptId]));
+
+      revealDraft = null;
+      shufflesRemaining = 2;
+      draftTrack = { title: '', artist: '', note: '' };
+      pendingAsyncPrevRating = 8.0;
+
+      if (nextHistory.length >= gameState.maxRounds) {
+        // Match complete — commit immediately
+        const finalState = {
+          round: gameState.maxRounds,
+          maxRounds: gameState.maxRounds,
+          used_prompt_ids: usedIds,
+          pending_track: null,
+          history: nextHistory
+        };
+
+        const { p1Avg, p2Avg } = computePlayerAverages(nextHistory);
+        const winnerId =
+          Math.abs(p1Avg - p2Avg) < 0.05
+            ? 'draw'
+            : p1Avg > p2Avg
+              ? p1Id
+              : p2Id;
+
+        const overallSync = computeOverallSync(nextHistory) ?? 80;
+        const top = getTopTrackSpotlight(nextHistory);
+        const oppId = getOpponentId(getActiveUserId());
+
+        gameState = finalState;
+        SoundFX.playSyncChime?.();
+
+        const snapCanvas = generateSnapshotCanvas({
+          bgStart: '#151824',
+          bgEnd: '#0a0b10',
+          accentColor: overallSync >= 75 ? '#10b981' : '#e0a444',
+          title: 'PASS THE AUX',
+          badgeText: `${overallSync}% AUX SYNC`,
+          promptText: getSyncTier(overallSync),
+          subText: top ? `Top Spin: ${top.title} — ${top.artist}` : '3 Rounds Complete',
+          leftPill: `${p1Profile.displayName} ${p1Avg.toFixed(1)}`,
+          rightPill: `${p2Profile.displayName} ${p2Avg.toFixed(1)}`,
+          progressRatio: 1
+        });
+
+        GameBridge.commitTurn({
+          lastMove: { type: 'COMPLETE_MATCH', syncPct: overallSync },
+          currentState: finalState,
+          nextTurnUserId: oppId,
+          status: 'completed',
+          winnerId,
+          canvas: snapCanvas
+        });
+      } else {
+        // Transition into Phase 1 for Round N+1 so this player queues the next opener
+        const nextRound = nextHistory.length + 1;
+        gameState = {
+          round: nextRound,
+          maxRounds: gameState.maxRounds,
+          used_prompt_ids: usedIds,
+          pending_track: null,
+          history: nextHistory
+        };
+        const nextPrompt = pickUnusedPrompt(usedIds);
+        localPromptId = nextPrompt.id;
+        SoundFX.playKeyTap?.();
+        renderUI();
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // Spectating & Final Mixtape Views
+    // -----------------------------------------------------------------
+    function renderSpectatingView() {
+      const turnName = getPlayerName(GameBridge.state?.turnUserId || p2Id);
+      const pending = gameState.pending_track;
+      lastRenderedModeKey = `spectate_${gameState.history.length}_${pending ? 'p' : 'n'}`;
+
+      deckScroll.innerHTML = `
+        <div class="prompt-header">
+          <div class="prompt-meta-row">
+            <span class="mood-pill">${pending ? escapeHtml(pending.mood) : 'Turn Passed'}</span>
+            <span class="round-badge">Round ${Math.min(gameState.maxRounds, gameState.history.length + 1)}/${gameState.maxRounds}</span>
+          </div>
+          <h1 class="prompt-title">${pending ? escapeHtml(pending.prompt) : `Waiting for ${escapeHtml(turnName)}`}</h1>
+        </div>
+
+        <div class="platter-stage">
+          ${pending ? `
+            <div class="mystery-wrap">
+              <div class="mystery-sleeve">
+                <div class="sleeve-lock-badge">${ICONS.lock}</div>
+                <div class="sleeve-label">${escapeHtml(pending.firstPlayerName || getPlayerName(pending.firstPlayerId))}'s Track Queued</div>
+              </div>
+              <div class="mystery-vinyl-peek">
+                ${renderVinylDiscHTML({ title: '', artist: '', spinClass: 'spinning-slow' })}
+              </div>
+            </div>
+          ` : `
+            <div class="turntable-platter">
+              ${renderVinylDiscHTML({ title: '', artist: '', spinClass: 'spinning-slow' })}
+            </div>
+          `}
+        </div>
+
+        ${gameState.history.length > 0 ? renderHistoryListHTML(gameState.history) : ''}
+      `;
+
+      deckFooter.innerHTML = `
+        <div class="status-dock">Waiting for ${escapeHtml(turnName)} to pass the aux</div>
+      `;
+    }
+
+    function getTopTrackSpotlight(history) {
+      let best = null;
+      (history || []).forEach((item) => {
+        const candidates = [
+          {
+            title: item.p1Track?.title,
+            artist: item.p1Track?.artist,
+            owner: item.p1Name || p1Profile.displayName,
+            score: item.p2RatingOfP1
+          },
+          {
+            title: item.p2Track?.title,
+            artist: item.p2Track?.artist,
+            owner: item.p2Name || p2Profile.displayName,
+            score: item.p1RatingOfP2
+          }
+        ];
+        candidates.forEach((c) => {
+          if (c.title && typeof c.score === 'number') {
+            if (!best || c.score > best.score) best = c;
+          }
+        });
+      });
+      return best;
+    }
+
+    function renderMixtapeSummary() {
+      const history = gameState.history || [];
+      const syncPct = computeOverallSync(history) ?? 0;
+      const { p1Avg, p2Avg } = computePlayerAverages(history);
+      const top = getTopTrackSpotlight(history);
+      lastRenderedModeKey = `completed_${history.length}`;
+
+      deckScroll.innerHTML = `
+        <div class="mixtape-hero">
+          <div>
+            <div class="mixtape-tier">${escapeHtml(getSyncTier(syncPct))}</div>
+            <div class="mixtape-sub">${escapeHtml(p1Profile.displayName)} ${p1Avg > 0 ? p1Avg.toFixed(1) : '—'}/10 · ${escapeHtml(p2Profile.displayName)} ${p2Avg > 0 ? p2Avg.toFixed(1) : '—'}/10</div>
+          </div>
+          <div class="mixtape-score ${syncPct >= 75 ? 'high' : ''}">${syncPct}%</div>
+        </div>
+
+        ${top ? `
+          <div class="spotlight-card">
+            <div class="spotlight-vinyl">
+              ${renderVinylDiscHTML({ title: top.title, artist: top.artist, spinClass: 'spinning' })}
+            </div>
+            <div class="spotlight-info">
+              <div class="spotlight-kicker">Top Spin · ${top.score.toFixed(1)}/10</div>
+              <div class="spotlight-title">${escapeHtml(top.title)}</div>
+              <div class="spotlight-meta">${escapeHtml(top.artist)} · ${escapeHtml(top.owner)}</div>
+            </div>
+          </div>
+        ` : ''}
+
+        ${renderHistoryListHTML(history)}
+      `;
+
+      deckFooter.innerHTML = `
+        <div class="status-dock">Shared Mixtape · ${history.length * 2} Tracks Locked</div>
+      `;
+    }
+
+    function renderHistoryListHTML(history) {
+      return `
+        <div class="mixtape-rounds">
+          ${history.map((item) => `
+            <div class="mixtape-round-card">
+              <div class="mixtape-round-head">
+                <span class="mixtape-round-prompt">R${item.round} · ${escapeHtml(item.prompt)}</span>
+                <span class="mixtape-round-vibe">${item.vibeScore}%</span>
+              </div>
+
+              <div class="mixtape-track-row">
+                <div class="mini-vinyl">
+                  ${renderVinylDiscHTML({ title: item.p1Track?.title, artist: item.p1Track?.artist, spinClass: '' })}
+                </div>
+                <div class="mixtape-track-meta">
+                  <div class="mixtape-track-name">${escapeHtml(item.p1Track?.title || '')}</div>
+                  <div class="mixtape-track-sub">${escapeHtml(item.p1Track?.artist || '')} · ${escapeHtml(item.p1Name || p1Profile.displayName)}</div>
+                </div>
+                <span class="rating-pill">${formatRating(item.p2RatingOfP1)}</span>
+              </div>
+
+              <div class="mixtape-track-row">
+                <div class="mini-vinyl">
+                  ${renderVinylDiscHTML({ title: item.p2Track?.title, artist: item.p2Track?.artist, spinClass: '' })}
+                </div>
+                <div class="mixtape-track-meta">
+                  <div class="mixtape-track-name">${escapeHtml(item.p2Track?.title || '')}</div>
+                  <div class="mixtape-track-sub">${escapeHtml(item.p2Track?.artist || '')} · ${escapeHtml(item.p2Name || p2Profile.displayName)}</div>
+                </div>
+                <span class="rating-pill">${formatRating(item.p1RatingOfP2)}</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // -----------------------------------------------------------------
+    // GameBridge Initialization
+    // -----------------------------------------------------------------
+    GameBridge.init({
+      onInit(state) {
+        syncSoundIcon();
+        extractPlayers(state);
+        gameState = normalizeState(state.currentState);
+        revealDraft = null;
+        shufflesRemaining = 2;
+        localPromptId = null;
+        pendingAsyncPrevRating = 8.0;
+        renderUI();
+      },
+
+      onRenderState(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        if (state?.status === 'completed' || gameState.history.length >= gameState.maxRounds) {
+          revealDraft = null;
+        }
+        renderUI();
+      },
+
+      async onAnimateMove(lastMove) {
+        if (!lastMove) return;
+        if (lastMove.type === 'COMPLETE_MATCH') {
+          SoundFX.playRevealFlip?.();
+          SoundFX.playSyncChime?.();
+          await new Promise((r) => setTimeout(r, 380));
+        } else if (lastMove.type === 'QUEUE_TRACK') {
+          SoundFX.playFlagLock?.();
+          await new Promise((r) => setTimeout(r, 260));
+        }
+      },
+
+      onUnlockControls(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        revealDraft = null;
+        shufflesRemaining = 2;
+        draftTrack = { title: '', artist: '', note: '' };
+        pendingAsyncPrevRating = 8.0;
+        renderUI();
+      },
+
+      onSpectateMode(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        revealDraft = null;
+        renderUI();
+      }
+    });
+  </script>
+</body>
+</html>

@@ -22,6 +22,9 @@ export const UpdateProfileSchema = z.object({
 
 export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
 
+export const BOT_DIFFICULTIES = ['rookie', 'amateur', 'pro', 'master'] as const;
+export type BotDifficulty = (typeof BOT_DIFFICULTIES)[number];
+
 export const UserProfileSchema = z.object({
   id: z.string(),
   username: z.string(),
@@ -34,6 +37,7 @@ export const UserProfileSchema = z.object({
   sendReadReceipts: z.boolean().optional(),
   sendTypingIndicators: z.boolean().optional(),
   allowCalls: z.boolean().optional(),
+  botUnlocks: z.record(z.string(), z.number()).optional(),
   lastSeenAt: z.string().or(z.date()),
   createdAt: z.string().or(z.date()),
 });

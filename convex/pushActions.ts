@@ -30,6 +30,8 @@ export const dispatchPush = internalAction({
     callId: v.optional(v.string()),
     callerId: v.optional(v.string()),
     senderId: v.optional(v.string()),
+    conversationId: v.optional(v.string()),
+    messageId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // 1. Fetch user to check preferences
@@ -65,6 +67,9 @@ export const dispatchPush = internalAction({
       callId: args.callId,
       callerId: args.callerId,
       senderId: args.senderId,
+      conversationId: args.conversationId,
+      messageId: args.messageId,
+      targetUserId: args.targetUserId,
       timestamp: Date.now(),
     });
 

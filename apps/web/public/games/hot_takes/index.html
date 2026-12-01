@@ -1,0 +1,3451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Hot Takes Courtroom</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-center: #171115;
+      --bg-edge: #0c0a0e;
+      --surface-top: #18131a;
+      --surface-bottom: #100d12;
+      --surface-elevated: #1f1822;
+      --hairline: rgba(255, 255, 255, 0.085);
+      --hairline-strong: rgba(255, 255, 255, 0.16);
+      --brass-hairline: rgba(217, 119, 6, 0.28);
+
+      --text-primary: #f4f4f5;
+      --text-secondary: #b4b2ba;
+      --text-muted: #7a7682;
+
+      --emerald: #10b981;
+      --emerald-bright: #34d399;
+      --emerald-soft: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(16, 185, 129, 0.38);
+
+      --crimson: #ef4444;
+      --crimson-bright: #fca5a5;
+      --crimson-soft: rgba(239, 68, 68, 0.14);
+      --crimson-border: rgba(239, 68, 68, 0.38);
+
+      --brass: #d97706;
+      --brass-bright: #fbbf24;
+      --brass-soft: rgba(217, 119, 6, 0.15);
+
+      --radius-card: 18px;
+      --radius-inner: 12px;
+      --radius-chip: 8px;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 24%, var(--bg-center) 0%, var(--bg-edge) 100%);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    h1, h2, h3, h4 {
+      text-wrap: balance;
+      letter-spacing: -0.015em;
+    }
+
+    p, blockquote {
+      text-wrap: pretty;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden-el {
+      display: none !important;
+    }
+
+    /* Hide in-game mute button when embedded inside Chat.SO host iframe */
+    .is-embedded #sound-btn {
+      display: none !important;
+    }
+
+    /* Subtle courtroom architectural grid texture */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image: radial-gradient(rgba(217, 119, 6, 0.06) 1px, transparent 0);
+      background-size: 26px 26px;
+      opacity: 0.35;
+      z-index: 0;
+    }
+
+    /* Main Viewport Shell */
+    #app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      max-width: 500px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)) 14px;
+      gap: 10px;
+      will-change: transform;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 44px;
+      padding: 6px 10px;
+      background: linear-gradient(180deg, rgba(28, 21, 29, 0.94) 0%, rgba(16, 13, 18, 0.94) 100%);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 20px rgba(0, 0, 0, 0.42);
+    }
+
+    .player-slot {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1 1 0;
+      transition: opacity 0.16s ease-out;
+    }
+
+    .player-slot.right {
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+
+    .player-slot.inactive {
+      opacity: 0.58;
+    }
+
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--hairline-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-primary);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .player-slot.active .avatar {
+      border-color: var(--brass-bright);
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25);
+    }
+
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .player-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 1px;
+    }
+
+    .player-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .player-score {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--brass-bright);
+      letter-spacing: -0.01em;
+    }
+
+    .top-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+      padding: 0 4px;
+    }
+
+    .case-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .case-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      transition: transform 0.16s var(--ease-out), background-color 0.16s ease-out;
+    }
+
+    .case-dot.current {
+      background: var(--brass-bright);
+      border-color: var(--brass-bright);
+      transform: scale(1.18);
+    }
+
+    .case-dot.done-p1 {
+      background: var(--emerald);
+      border-color: var(--emerald);
+    }
+
+    .case-dot.done-p2 {
+      background: var(--crimson);
+      border-color: var(--crimson);
+    }
+
+    .case-dot.done-tie {
+      background: var(--brass);
+      border-color: var(--brass-bright);
+    }
+
+    .case-counter {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--hairline);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.14s ease-out, background-color 0.14s ease-out, color 0.14s ease-out;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text-primary);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Courtroom Stage (scrollable internally on small screens) */
+    .stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+
+    .stage::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Animated 3D Wooden Gavel Strip */
+    .gavel-stage {
+      position: relative;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      background: linear-gradient(180deg, rgba(31, 22, 27, 0.88) 0%, rgba(18, 13, 18, 0.92) 100%);
+      border: 1px solid var(--brass-hairline);
+      border-radius: 14px;
+      box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.12), 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .gavel-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .gavel-kicker {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--brass-bright);
+    }
+
+    .gavel-status {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .gavel-rig {
+      position: relative;
+      width: 68px;
+      height: 44px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      overflow: visible;
+    }
+
+    .gavel-shockwave {
+      position: absolute;
+      bottom: 4px;
+      left: 50%;
+      width: 34px;
+      height: 10px;
+      margin-left: -17px;
+      border-radius: 999px;
+      border: 1.5px solid var(--brass-bright);
+      opacity: 0;
+      transform: scale(0.4);
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    .gavel-rig.is-striking .gavel-shockwave {
+      animation: gavelShockwave 0.42s var(--ease-out) forwards;
+    }
+
+    .gavel-mallet {
+      transform-origin: 54px 30px;
+      transform: rotate(-22deg);
+      will-change: transform;
+    }
+
+    .gavel-rig.is-striking .gavel-mallet {
+      animation: gavelSlam 0.46s var(--ease-out) forwards;
+    }
+
+    @keyframes gavelSlam {
+      0%   { transform: rotate(-22deg); }
+      18%  { transform: rotate(-42deg); }
+      40%  { transform: rotate(2deg); }
+      58%  { transform: rotate(-11deg); }
+      78%  { transform: rotate(-24deg); }
+      100% { transform: rotate(-22deg); }
+    }
+
+    @keyframes gavelShockwave {
+      0%   { opacity: 0; transform: scale(0.35); }
+      35%  { opacity: 0.95; transform: scale(0.8); }
+      100% { opacity: 0; transform: scale(1.9); }
+    }
+
+    /* Motion / Hot Take Card */
+    .motion-card {
+      position: relative;
+      flex: 0 0 auto;
+      padding: 12px 14px;
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-card);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 28px rgba(0, 0, 0, 0.42);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .motion-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .motion-tags {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .case-pill {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--brass-bright);
+      background: var(--brass-soft);
+      border: 1px solid var(--brass-hairline);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .category-pill {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--hairline);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .motion-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .mini-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--hairline);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.14s ease-out, background-color 0.14s ease-out, color 0.14s ease-out, border-color 0.14s ease-out;
+    }
+
+    .mini-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+    }
+
+    .mini-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .mini-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .mini-btn.active {
+      background: var(--brass-soft);
+      border-color: var(--brass-hairline);
+      color: var(--brass-bright);
+    }
+
+    .motion-quote {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 18px;
+      line-height: 1.32;
+      font-weight: 600;
+      color: #fafafa;
+      letter-spacing: -0.01em;
+    }
+
+    .custom-motion-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .custom-motion-input {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--brass-hairline);
+      border-radius: 10px;
+      padding: 9px 11px;
+      color: var(--text-primary);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 15px;
+      line-height: 1.35;
+      outline: none;
+      resize: none;
+    }
+
+    .custom-motion-input:focus {
+      border-color: var(--brass-bright);
+    }
+
+    .custom-motion-foot {
+      display: flex;
+      justify-content: flex-end;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Bench Badges & Split-Bench Selector */
+    .bench-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .bench-badge.agree {
+      background: var(--emerald-soft);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .bench-badge.disagree {
+      background: var(--crimson-soft);
+      border: 1px solid var(--crimson-border);
+      color: var(--crimson-bright);
+    }
+
+    .bench-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .bench-selector {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .bench-choice {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      padding: 10px 11px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--hairline);
+      color: var(--text-secondary);
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.15s ease-out, background-color 0.15s ease-out, border-color 0.15s ease-out, color 0.15s ease-out;
+    }
+
+    .bench-choice:hover {
+      background: rgba(255, 255, 255, 0.065);
+    }
+
+    .bench-choice:active {
+      transform: scale(0.98);
+    }
+
+    .bench-choice-title {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .bench-choice-sub {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .bench-choice.agree.selected {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+      color: var(--emerald-bright);
+      box-shadow: inset 0 1px 0 rgba(52, 211, 153, 0.25);
+    }
+
+    .bench-choice.disagree.selected {
+      background: var(--crimson-soft);
+      border-color: var(--crimson);
+      color: var(--crimson-bright);
+      box-shadow: inset 0 1px 0 rgba(252, 165, 165, 0.25);
+    }
+
+    /* Brief Composer Panel */
+    .brief-panel {
+      flex: 0 0 auto;
+      padding: 11px 12px;
+      background: linear-gradient(180deg, rgba(25, 20, 28, 0.92) 0%, rgba(15, 12, 17, 0.94) 100%);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-card);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: border-color 0.16s ease-out;
+    }
+
+    .brief-panel.bench-agree {
+      border-color: var(--emerald-border);
+    }
+
+    .brief-panel.bench-disagree {
+      border-color: var(--crimson-border);
+    }
+
+    .brief-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brief-owner {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .char-counter {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .chips-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .starter-chip {
+      width: 100%;
+      text-align: left;
+      padding: 7px 10px;
+      border-radius: var(--radius-chip);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline);
+      color: var(--text-secondary);
+      font-size: 12px;
+      line-height: 1.32;
+      cursor: pointer;
+      transition: transform 0.14s ease-out, background-color 0.14s ease-out, border-color 0.14s ease-out, color 0.14s ease-out;
+    }
+
+    .starter-chip:hover {
+      background: rgba(255, 255, 255, 0.085);
+      color: var(--text-primary);
+    }
+
+    .starter-chip:active {
+      transform: scale(0.985);
+    }
+
+    .starter-chip.selected {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+    }
+
+    .brief-textarea {
+      width: 100%;
+      background: rgba(8, 6, 10, 0.65);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 10px;
+      padding: 9px 11px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13.5px;
+      line-height: 1.4;
+      outline: none;
+      resize: none;
+      transition: border-color 0.15s ease-out;
+    }
+
+    .brief-textarea:focus {
+      border-color: var(--brass-bright);
+    }
+
+    .brief-textarea::placeholder {
+      color: var(--text-muted);
+    }
+
+    /* Sealed Clerk Card (Phase 2) */
+    .sealed-card {
+      flex: 0 0 auto;
+      padding: 11px 12px;
+      background: rgba(20, 16, 22, 0.85);
+      border: 1px dashed var(--hairline-strong);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .sealed-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .sealed-counsel {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .sealed-stamp {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--brass-bright);
+      background: var(--brass-soft);
+      border: 1px solid var(--brass-hairline);
+      padding: 5px 9px;
+      border-radius: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Split-Bench Courtroom Reveal */
+    .split-bench {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .bench-pane {
+      position: relative;
+      padding: 11px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(24, 19, 27, 0.94) 0%, rgba(14, 11, 16, 0.96) 100%);
+      border: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+      opacity: 0;
+      transform: scale(0.95);
+      transition: transform 0.2s var(--ease-out), opacity 0.2s var(--ease-out), border-color 0.16s ease-out;
+    }
+
+    .bench-pane.unsealed {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .bench-pane.agree {
+      border-color: var(--emerald-border);
+      box-shadow: inset 0 1px 0 rgba(16, 185, 129, 0.2);
+    }
+
+    .bench-pane.disagree {
+      border-color: var(--crimson-border);
+      box-shadow: inset 0 1px 0 rgba(239, 68, 68, 0.2);
+    }
+
+    .bench-pane.winner {
+      box-shadow: 0 0 0 1px var(--brass-bright), 0 10px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .bench-pane-head {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+    }
+
+    .bench-counsel {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .bench-arg {
+      font-size: 12.5px;
+      line-height: 1.42;
+      color: #e4e4e7;
+      word-break: break-word;
+    }
+
+    .verdict-seal {
+      align-self: flex-start;
+      margin-top: auto;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--brass-bright);
+      background: var(--brass-soft);
+      border: 1px solid var(--brass-bright);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    /* Jury Verdict Stamp Dock */
+    .jury-dock {
+      flex: 0 0 auto;
+      padding: 10px 11px;
+      background: rgba(20, 15, 22, 0.92);
+      border: 1px solid var(--brass-hairline);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .jury-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--brass-bright);
+      text-align: center;
+    }
+
+    .jury-stamps {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 6px;
+    }
+
+    .stamp-btn {
+      padding: 9px 8px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid var(--hairline-strong);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: transform 0.14s ease-out, background-color 0.14s ease-out, border-color 0.14s ease-out;
+    }
+
+    .stamp-btn:hover {
+      background: rgba(255, 255, 255, 0.11);
+    }
+
+    .stamp-btn:active {
+      transform: scale(0.97);
+    }
+
+    .stamp-btn.agree:hover {
+      border-color: var(--emerald);
+      background: var(--emerald-soft);
+    }
+
+    .stamp-btn.disagree:hover {
+      border-color: var(--crimson);
+      background: var(--crimson-soft);
+    }
+
+    .stamp-btn.tie {
+      color: var(--brass-bright);
+      border-color: var(--brass-hairline);
+      padding: 9px 10px;
+    }
+
+    .stamp-btn.tie:hover {
+      background: var(--brass-soft);
+    }
+
+    /* Primary CTA Button */
+    .primary-btn {
+      flex: 0 0 auto;
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 13px;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+      color: #fffbeb;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 20px rgba(0, 0, 0, 0.42);
+      transition: transform 0.15s ease-out, filter 0.15s ease-out, opacity 0.15s ease-out;
+    }
+
+    .primary-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    .primary-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .primary-btn:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+      filter: grayscale(0.4);
+    }
+
+    .btn-arrow {
+      display: inline-block;
+      transform: translateX(1px);
+    }
+
+    /* Waiting View */
+    .wait-card {
+      padding: 16px 14px;
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .wait-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .wait-sub {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    /* Supreme Court Final Docket */
+    .docket-hero {
+      padding: 14px;
+      background: linear-gradient(180deg, rgba(34, 24, 29, 0.96) 0%, rgba(16, 12, 18, 0.96) 100%);
+      border: 1px solid var(--brass-hairline);
+      border-radius: var(--radius-card);
+      box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.16), 0 12px 28px rgba(0, 0, 0, 0.44);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .docket-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .docket-title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 18px;
+      font-weight: 700;
+      color: #fafafa;
+    }
+
+    .docket-kicker {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--brass-bright);
+    }
+
+    .docket-duo {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .docket-player {
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .docket-player.winner {
+      background: var(--brass-soft);
+      border-color: var(--brass-bright);
+    }
+
+    .docket-p-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .docket-p-score {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--brass-bright);
+    }
+
+    .docket-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .docket-case {
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: rgba(20, 16, 22, 0.92);
+      border: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .docket-case-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .docket-case-verdict {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--brass-bright);
+    }
+
+    .docket-case-motion {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 14px;
+      line-height: 1.35;
+      color: #fafafa;
+    }
+
+    .docket-case-sides {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .docket-side {
+      padding: 8px 9px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .docket-side.agree {
+      border-color: rgba(16, 185, 129, 0.25);
+    }
+
+    .docket-side.disagree {
+      border-color: rgba(239, 68, 68, 0.25);
+    }
+
+    .docket-side.win {
+      background: rgba(217, 119, 6, 0.09);
+      border-color: var(--brass-hairline);
+    }
+
+    .docket-side-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+
+    .docket-side-top.agree { color: var(--emerald-bright); }
+    .docket-side-top.disagree { color: var(--crimson-bright); }
+
+    .docket-side-text {
+      font-size: 11.5px;
+      line-height: 1.36;
+      color: var(--text-secondary);
+      word-break: break-word;
+    }
+
+    /* Drawer for Mid-Match Case Docket */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(7, 5, 9, 0.72);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .drawer-backdrop.open {
+      display: flex;
+    }
+
+    .drawer-sheet {
+      width: 100%;
+      max-width: 480px;
+      max-height: 78vh;
+      background: #141016;
+      border: 1px solid var(--hairline-strong);
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .drawer-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .drawer-scroll {
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snapshot-canvas" width="640" height="360" class="hidden-el"></canvas>
+
+  <div id="app-shell">
+    <!-- Top Courtroom Bar -->
+    <header class="top-bar">
+      <div class="player-slot" id="p1-slot">
+        <div class="avatar" id="p1-avatar">P1</div>
+        <div class="player-meta">
+          <span class="player-name" id="p1-name">Player 1</span>
+          <span class="player-score tabular" id="p1-score">0</span>
+        </div>
+      </div>
+
+      <div class="top-center">
+        <div class="case-dots" id="case-dots">
+          <span class="case-dot"></span>
+          <span class="case-dot"></span>
+          <span class="case-dot"></span>
+        </div>
+        <span class="case-counter tabular" id="case-counter">Case 1/3</span>
+      </div>
+
+      <div class="player-slot right" id="p2-slot">
+        <div class="avatar" id="p2-avatar">P2</div>
+        <div class="player-meta">
+          <span class="player-name" id="p2-name">Player 2</span>
+          <span class="player-score tabular" id="p2-score">0</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn hidden-el" id="docket-btn" type="button" aria-label="Case Docket" title="Docket">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="sound-btn" type="button" aria-label="Toggle sound" title="Sound">
+          <svg id="icon-sound-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+          <svg id="icon-sound-off" class="hidden-el" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Dynamic Courtroom Stage -->
+    <main class="stage" id="stage"></main>
+  </div>
+
+  <!-- Mid-Match Docket Drawer -->
+  <div class="drawer-backdrop" id="docket-drawer">
+    <div class="drawer-sheet">
+      <div class="drawer-head">
+        <span class="drawer-title tabular" id="drawer-title">Court Docket</span>
+        <button class="icon-btn" id="drawer-close-btn" type="button" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="drawer-scroll" id="drawer-body"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { GameBridge } from '../shared/GameBridge.js?v=15';
+    import { SoundFX } from '../shared/SoundFX.js?v=15';
+
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+    }
+
+    // Optional shared SnapshotRenderer with built-in 640x360 canvas fallback
+    let SharedSnapshotRenderer = null;
+    import('../shared/SnapshotRenderer.js?v=15')
+      .then((mod) => {
+        SharedSnapshotRenderer = mod?.SnapshotRenderer || mod?.default || null;
+      })
+      .catch(() => {
+        SharedSnapshotRenderer = null;
+      });
+
+    // -----------------------------------------------------------------
+    // 52-Prompt Curated Debate Pool (HOT_TAKES_POOL)
+    // -----------------------------------------------------------------
+    const HOT_TAKES_POOL = [
+      {
+        id: 'ht_01',
+        category: 'Food',
+        take: 'Breakfast food is wildly overrated',
+        agreeChips: [
+          'Eggs and toast are just side quests pretending to be a main meal.',
+          'Nobody craves oatmeal at 7 PM; breakfast only survives on nostalgia and syrup.',
+          'Savory lunch food at 9 AM beats soggy cereal by every nutritional metric.'
+        ],
+        disagreeChips: [
+          'Hash browns, bacon, and pancakes are the undisputed peak of culinary comfort.',
+          'Breakfast-for-dinner exists because breakfast food is elite around the clock.',
+          'Fresh coffee beside warm buttered toast solves problems dinner never could.'
+        ]
+      },
+      {
+        id: 'ht_02',
+        category: 'Social',
+        take: 'Double-texting should be completely normalized',
+        agreeChips: [
+          'People have two thoughts in a row; pretending otherwise is fake composure.',
+          'Waiting three hours to reply just to look busy is peak social theater.',
+          'If you actually like talking to someone, enthusiasm is a green flag.'
+        ],
+        disagreeChips: [
+          'Silence is already a response; sending a sequel just crowds the inbox.',
+          'One clean message respects both schedules without adding notification clutter.',
+          'Half of double-texts are panic-edits that could have been one thought.'
+        ]
+      },
+      {
+        id: 'ht_03',
+        category: 'Lifestyle',
+        take: 'Cold weather is infinitely better than summer heat',
+        agreeChips: [
+          'You can always layer a hoodie, whereas in heat you cannot remove your skin.',
+          'Crisp air, warm drinks, and zero sweat stains win every single round.',
+          'Sleep quality in a cold room under heavy blankets is unmatched.'
+        ],
+        disagreeChips: [
+          'Sunset at 8 PM and warm nights beat scraping frost in three jackets.',
+          'Cold weather kills plans early; summer turns every evening into an outing.',
+          'Sunlight boosts mood instantly while grey winter skies drain battery.'
+        ]
+      },
+      {
+        id: 'ht_04',
+        category: 'Tech',
+        take: 'Voice notes longer than 60 seconds should be illegal',
+        agreeChips: [
+          'If it needs chapters and a 2x speed button, send a calendar invite instead.',
+          'You cannot skim a 4-minute ramble when you are standing in a loud queue.',
+          'Sixty seconds is generous; anything longer is an unedited podcast.'
+        ],
+        disagreeChips: [
+          'Tone and sarcasm disappear in text; voice notes prevent three misunderstandings.',
+          'Storytelling flows faster out loud than thumb-typing ten paragraphs.',
+          'Long voice notes are basically free radio shows from friends who trust you.'
+        ]
+      },
+      {
+        id: 'ht_05',
+        category: 'Food',
+        take: 'Pineapple belongs on pizza and people just pretend to hate it',
+        agreeChips: [
+          'Sweet acidity cuts salty cheese and smoky ham; basic flavor chemistry backs it.',
+          'Most haters repeat internet memes and secretly devour a slice at midnight.',
+          'Hot honey and mango salsa get praised, yet pineapple gets indicted.'
+        ],
+        disagreeChips: [
+          'Hot fruit juices soaking into melted mozzarella violates structural integrity.',
+          'Savory tomato sauce and citrus sweetness clash like cologne on steak.',
+          'If pineapple belonged there, Italy would not have waited five centuries to reject it.'
+        ]
+      },
+      {
+        id: 'ht_06',
+        category: 'Campus',
+        take: '8 AM lectures should be abolished by constitutional law',
+        agreeChips: [
+          'Half the room is staring blankly at slides; learning retention at 8 AM is zero.',
+          'Commuting before dawn only trains attendance compliance, not mastery.',
+          'Moving classes to 10 AM cuts absences in half overnight.'
+        ],
+        disagreeChips: [
+          'Finishing classes by noon leaves the entire afternoon open for work and life.',
+          'Real-world jobs start early; campus schedules prepare you for reality.',
+          'Empty morning campuses have the fastest parking and sharpest quiet focus.'
+        ]
+      },
+      {
+        id: 'ht_07',
+        category: 'Social',
+        take: 'Splitting the bill equally when someone ordered steak is a crime',
+        agreeChips: [
+          'My side salad should not subsidize someone else’s ribeye and three cocktails.',
+          'Itemized calculators exist on every phone; equal splits punish polite eaters.',
+          'Generosity should be voluntary, not ambushed when the receipt lands.'
+        ],
+        disagreeChips: [
+          'Doing forensic math over $4 ruins the vibe of a good group dinner.',
+          'Over enough outings, rounds and appetizers balance themselves out naturally.',
+          'Splitting evenly keeps the focus on friendship instead of accounting.'
+        ]
+      },
+      {
+        id: 'ht_08',
+        category: 'Social',
+        take: "Leaving someone on read is more polite than sending a dry 'k'",
+        agreeChips: [
+          "A single lowercase 'k' feels like a courtroom dismissal with zero warmth.",
+          'Read receipts confirm the message landed without forcing awkward filler.',
+          'Silence leaves room for a real reply later; a dry letter ends the room.'
+        ],
+        disagreeChips: [
+          "Even a brief 'k' proves you saw the plan and stops people from guessing.",
+          'Being left on read with no signal leaves logistics hanging in limbo.',
+          'Acknowledge receipt first, chat later — clarity beats mysterious silence.'
+        ]
+      },
+      {
+        id: 'ht_09',
+        category: 'Food',
+        take: 'Cereal is technically a cold breakfast soup',
+        agreeChips: [
+          'Solid pieces floating in seasoned liquid eaten with a spoon meets every definition.',
+          'Milk acts as a sweet broth; calling it anything else is pure denial.',
+          'If gazpacho counts as soup, Frosted Flakes in milk clears the bar easily.'
+        ],
+        disagreeChips: [
+          'Soup requires simmering or blending; pouring cold dairy over grain is a bowl.',
+          'Nobody orders a cup of Cheerios as a starter before a steak.',
+          'By that logic, ice cubes in water would qualify as winter broth.'
+        ]
+      },
+      {
+        id: 'ht_10',
+        category: 'Culture',
+        take: 'Movie trailers spoil way too much and should be 30 seconds max',
+        agreeChips: [
+          'Modern trailers condense all three acts and every punchline into two minutes.',
+          'Going in blind makes twists actually hit instead of checking off scenes.',
+          'Thirty seconds sets mood and stakes without giving away the ending.'
+        ],
+        disagreeChips: [
+          'Ticket prices are too high to gamble blindly on a vague 30-second teaser.',
+          'Strong trailers build genuine hype and clarify whether the tone fits your night.',
+          'Rewatching trailers frame-by-frame is half the fun before release week.'
+        ]
+      },
+      {
+        id: 'ht_11',
+        category: 'Campus',
+        take: 'Group projects punish the one person who actually cares',
+        agreeChips: [
+          'One student edits slides at 2 AM while three teammates vanish until presentation day.',
+          'Shared grades erase individual effort and reward strategic laziness.',
+          'Peer evaluations rarely save you when the deadline is four hours away.'
+        ],
+        disagreeChips: [
+          'Workplace teams are messy too; learning to coordinate people is the real lesson.',
+          'A sharp group divides research and design in half the solo time.',
+          'Clear milestones early on prevent last-minute hero syndrome.'
+        ]
+      },
+      {
+        id: 'ht_12',
+        category: 'Tech',
+        take: 'Dark mode is objectively superior for every single app',
+        agreeChips: [
+          'White screens at night sear retinas like an interrogation spotlight.',
+          'OLED batteries last longer while text contrast stays clean and calm.',
+          'Once you switch to dark surfaces, bright UI looks unfinished.'
+        ],
+        disagreeChips: [
+          'Black text on crisp paper-white gives sharper readability in bright sunlight.',
+          'Dark mode causes halation blur for astigmatism during long reading sessions.',
+          'Spreadsheets and long essays feel cleaner on a light canvas.'
+        ]
+      },
+      {
+        id: 'ht_13',
+        category: 'Lifestyle',
+        take: 'Naps longer than 30 minutes ruin the rest of your day',
+        agreeChips: [
+          'Waking up from a two-hour nap feels like returning to a different century.',
+          'Power naps restore focus; deep-sleep naps destroy your midnight bedtime.',
+          'Twenty minutes sharpens your brain without sleep inertia.'
+        ],
+        disagreeChips: [
+          'A full 90-minute cycle repairs exhaustion that no 20-minute blink touches.',
+          'Sunday afternoon hibernation is a sacred human right, not a schedule error.',
+          'When you slept four hours last night, long naps are emergency triage.'
+        ]
+      },
+      {
+        id: 'ht_14',
+        category: 'Food',
+        take: 'Boneless wings are just adult chicken nuggets in disguise',
+        agreeChips: [
+          'White-meat chunks tossed in sauce have zero wing anatomy involved.',
+          'Calling tenders "wings" is marketing spin so bars can double the price.',
+          'Real wings bring bones, crisp skin, and honest mess.'
+        ],
+        disagreeChips: [
+          'You get more actual meat per dollar without wrestling cartilage.',
+          'Fork-friendly wings keep your phone screen and shirt completely clean.',
+          'Sauce delivery is the whole point, and boneless holds glaze better.'
+        ]
+      },
+      {
+        id: 'ht_15',
+        category: 'Social',
+        take: 'Canceling plans last minute is acceptable if you are genuinely drained',
+        agreeChips: [
+          'Showing up exhausted and silent helps nobody; honesty protects friendships.',
+          'Mental bandwidth drops unexpectedly and forcing it breeds resentment.',
+          'True friends reschedule warmly instead of keeping an attendance ledger.'
+        ],
+        disagreeChips: [
+          'The other person turned down other plans and already got dressed for you.',
+          'Flaking two hours before kickoff treats everyone else’s time as disposable.',
+          'Half the time you feel better ten minutes after stepping outside.'
+        ]
+      },
+      {
+        id: 'ht_16',
+        category: 'Culture',
+        take: 'Rewatching comfort shows is better than starting new ones',
+        agreeChips: [
+          'Zero risk of a ruined finale and instant relaxation after a long shift.',
+          'You catch clever background jokes you missed on the first watch.',
+          'Guaranteed quality beats gambling two hours on a canceled pilot.'
+        ],
+        disagreeChips: [
+          'You miss brilliant new storytelling by looping the same ten seasons forever.',
+          'Nothing beats the suspense of a fresh episode nobody has spoiled yet.',
+          'Comfort loops turn entertainment into background wallpaper.'
+        ]
+      },
+      {
+        id: 'ht_17',
+        category: 'Tech',
+        take: 'Read receipts cause more drama than they solve',
+        agreeChips: [
+          'Seeing "Read 11:04 AM" turns a busy afternoon into a mini trial.',
+          'Turning them off restores peace and ends stopwatch surveillance.',
+          'People reply better when they are not being clocked by the minute.'
+        ],
+        disagreeChips: [
+          'Knowing someone saw an urgent gate code or update saves frantic follow-up calls.',
+          'Transparency builds trust; hiding read status feels needlessly secretive.',
+          'It only causes drama if you treat every text like an emergency.'
+        ]
+      },
+      {
+        id: 'ht_18',
+        category: 'Campus',
+        take: 'Open-book exams are secretly harder than closed-book ones',
+        agreeChips: [
+          'Professors stop testing recall and start writing riddle-level edge cases.',
+          'Flipping through notes burns half the clock while questions stay brutal.',
+          'Closed-book tests at least stick to clear core concepts.'
+        ],
+        disagreeChips: [
+          'Never blanking on a minor formula removes the worst kind of test panic.',
+          'Organized tabs let you verify details fast and focus on real reasoning.',
+          'Real life lets you check references; memorizing trivia proves nothing.'
+        ]
+      },
+      {
+        id: 'ht_19',
+        category: 'Food',
+        take: 'Iced coffee tastes better than hot coffee even in winter',
+        agreeChips: [
+          'Flavors taste cleaner cold and you do not scorch your tongue rushing out.',
+          'Iced drinks stay refreshing for an hour instead of turning lukewarm.',
+          'Cold espresso over ice hits immediately while hot mugs require waiting.'
+        ],
+        disagreeChips: [
+          'Wrapping freezing hands around a steaming mug is half the morning ritual.',
+          'Hot brewing unlocks rich aromatic oils that ice mutes completely.',
+          'Drinking ice cubes during a cold snap feels like self-sabotage.'
+        ]
+      },
+      {
+        id: 'ht_20',
+        category: 'Lifestyle',
+        take: 'Morning people act morally superior for no good reason',
+        agreeChips: [
+          'Waking at 5 AM is just a sleep schedule, not a Nobel Prize.',
+          'Night owls work the exact same eight hours with zero smug speeches.',
+          'Bragging about sunrise runs ignores that bedtime is 8:30 PM.'
+        ],
+        disagreeChips: [
+          'Finishing errands before others wake up genuinely builds serious momentum.',
+          'Early risers catch quiet streets, empty gyms, and uninterrupted focus.',
+          'It is less superiority and more pride in beating procrastination.'
+        ]
+      },
+      {
+        id: 'ht_21',
+        category: 'Social',
+        take: 'Unannounced phone calls should require a warning text first',
+        agreeChips: [
+          'A surprise ring hijacks whatever you are doing like a fire alarm.',
+          'A quick "free to call?" text takes two seconds and respects boundaries.',
+          'Unless something is burning, cold-calling friends feels jarring.'
+        ],
+        disagreeChips: [
+          'A 90-second call resolves plans that would take twenty text bubbles.',
+          'If you are busy, simply let it ring and call back later — no harm done.',
+          'Spontaneous calls keep friendships warm and human.'
+        ]
+      },
+      {
+        id: 'ht_22',
+        category: 'Food',
+        take: 'Fries dipped in soft-serve ice cream is a culinary triumph',
+        agreeChips: [
+          'Hot salty crunch meeting cold creamy vanilla hits every taste receptor.',
+          'Salted caramel proves sweet-and-salty works; fries just add texture.',
+          'Everyone who actually tries it once becomes a lifelong convert.'
+        ],
+        disagreeChips: [
+          'Soggy potato grease inside melting dairy is chaos in a paper cup.',
+          'Keep dessert cold and savory sides crisp — mixing ruins both textures.',
+          'Ketchup and mayo exist for a reason; dessert does not need starch.'
+        ]
+      },
+      {
+        id: 'ht_23',
+        category: 'Culture',
+        take: 'Spoilers after two weeks are fair game on the internet',
+        agreeChips: [
+          'Cultural conversations cannot stay under gag order forever.',
+          'Two weeks covers opening weekend plus a full catch-up weekend.',
+          'Mute keywords if you are behind instead of policing public timelines.'
+        ],
+        disagreeChips: [
+          'People juggle exams, work shifts, and life; a show does not expire in 14 days.',
+          'Adding a two-word spoiler warning costs nothing and protects the surprise.',
+          'Major twists stay fun only when people avoid ruining them in thumbnails.'
+        ]
+      },
+      {
+        id: 'ht_24',
+        category: 'Tech',
+        take: 'Playlists are better when you hit shuffle than played in order',
+        agreeChips: [
+          'Predictable track order gets stale fast; shuffle keeps energy fresh.',
+          'Unexpected transitions create magic combinations you never planned.',
+          'Great playlists are built as moods, not rigid chapters.'
+        ],
+        disagreeChips: [
+          'Careful track sequencing builds momentum and smooth tempo arcs.',
+          'Shuffle always plays the same twelve songs and hides deep cuts.',
+          'Listening straight through lets transitions land the way they were curated.'
+        ]
+      },
+      {
+        id: 'ht_25',
+        category: 'Campus',
+        take: 'Study cafés are mostly for vibes, not actual productivity',
+        agreeChips: [
+          'Paying $6 for Wi-Fi, loud blenders, and tiny tables slows real work.',
+          'Half the room spends forty minutes picking a playlist and aesthetic.',
+          'Quiet desks and second monitors get twice as much done in half the time.'
+        ],
+        disagreeChips: [
+          'Ambient chatter provides gentle accountability so you do not nap in bed.',
+          'Leaving your room flips a mental switch that signals focus mode.',
+          'A good latte and natural light turn brutal reading into a pleasant block.'
+        ]
+      },
+      {
+        id: 'ht_26',
+        category: 'Lifestyle',
+        take: 'Sleeping with socks on is completely unhinged',
+        agreeChips: [
+          'Trapping heat around your feet under a duvet feels claustrophobic.',
+          'Body temperature needs to drop for deep sleep; socks block cooling.',
+          'Bare feet against cool crisp sheets is top-tier comfort.'
+        ],
+        disagreeChips: [
+          'Ice-cold toes keep people awake far longer than breathable socks ever could.',
+          'Thermal comfort speeds up falling asleep according to actual sleep science.',
+          'Clean cozy socks turn freezing winter nights immediately tolerable.'
+        ]
+      },
+      {
+        id: 'ht_27',
+        category: 'Food',
+        take: 'Ketchup has no business touching eggs under any circumstance',
+        agreeChips: [
+          'Sugary vinegar paste over delicate scrambled eggs drowns all flavor.',
+          'Hot sauce, salsa, or black pepper elevate eggs without turning them candy-sweet.',
+          'Ketchup belongs on fries and burgers, not breakfast plates.'
+        ],
+        disagreeChips: [
+          'Tangy tomato sweetness balances rich buttery eggs and hash browns.',
+          'Diner classics have paired ketchup and omelets for generations.',
+          'People enjoy what tastes good; gatekeeping condiments is absurd.'
+        ]
+      },
+      {
+        id: 'ht_28',
+        category: 'Social',
+        take: 'Birthday weeks should not exist past age 21',
+        agreeChips: [
+          'One birthday dinner is lovely; a seven-day festival expects way too much.',
+          'Friends have rent and schedules; turning one date into a marathon burns goodwill.',
+          'Celebrate hard for one night and let Tuesday return to normal.'
+        ],
+        disagreeChips: [
+          'Different friend circles and family cannot all fit into one dinner slot.',
+          'Spreading celebrations across a week just means catching up with everyone calmly.',
+          'Life is short — milking one joyful week a year hurts nobody.'
+        ]
+      },
+      {
+        id: 'ht_29',
+        category: 'Culture',
+        take: 'Subtitles should be turned on by default for every movie',
+        agreeChips: [
+          'Modern sound mixing buries dialogue under thunderous bass explosions.',
+          'Subtitles catch whispered clues, accents, and character names cleanly.',
+          'Nobody has to yell "what did they say?" every four minutes.'
+        ],
+        disagreeChips: [
+          'Your eyes get glued to the bottom line instead of watching faces and framing.',
+          'Subtitles spoil comedy timing and dramatic pauses half a second early.',
+          'Clean theater audio does not need scrolling transcripts cluttering the shot.'
+        ]
+      },
+      {
+        id: 'ht_30',
+        category: 'Tech',
+        take: 'Autocorrect causes more embarrassment than typos ever did',
+        agreeChips: [
+          'A harmless typo is understandable; autocorrect invents wild nonsense words.',
+          'It keeps overriding real slang while missing obvious grammar slips.',
+          'Manual typing with mild mistakes at least sounds like a human wrote it.'
+        ],
+        disagreeChips: [
+          'Without autocorrect, fast thumb-typing on glass would look unreadable.',
+          'It quietly fixes ninety percent of slips you never even noticed.',
+          'One funny misfire a month is a fair trade for triple typing speed.'
+        ]
+      },
+      {
+        id: 'ht_31',
+        category: 'Food',
+        take: 'Water at 2 AM hits harder than any five-star beverage',
+        agreeChips: [
+          'Waking up parched makes cold tap water taste like liquid clarity.',
+          'No cocktail or espresso delivers that instant relief in three sips.',
+          'Midnight hydration is unmatched and costs literally zero.'
+        ],
+        disagreeChips: [
+          'Groggy 2 AM water just means you forgot to hydrate all afternoon.',
+          'A proper iced lemonade or fresh chai beats plain water on flavor every time.',
+          'Chugging cold water at 2 AM guarantees a 4 AM trip back up.'
+        ]
+      },
+      {
+        id: 'ht_32',
+        category: 'Campus',
+        take: 'Recording a 1-hour lecture on 2x speed beats attending live',
+        agreeChips: [
+          'Pausing to write clean notes without missing the next slide doubles recall.',
+          'Skipping coughs, mic checks, and tangent rambles saves thirty minutes.',
+          'Watching when your brain is actually awake beats zoning out live.'
+        ],
+        disagreeChips: [
+          'Three weeks of "I will watch the recording later" piles into disaster.',
+          'Live rooms let you ask questions right when a concept stops making sense.',
+          'Physical presence keeps your phone away and locks in routine.'
+        ]
+      },
+      {
+        id: 'ht_33',
+        category: 'Social',
+        take: 'A short honest text beats a fake polite excuse every time',
+        agreeChips: [
+          '"Not feeling up to it tonight" lands clean without inventing sick pets.',
+          'Lies create follow-up stories you have to remember next week.',
+          'Directness builds real trust even when the answer is no.'
+        ],
+        disagreeChips: [
+          'Gentle white lies soften rejection when someone tried hard to include you.',
+          'Brutal bluntness can sound cold when a softer excuse protects feelings.',
+          'Tactful phrasing keeps small social friction from turning awkward.'
+        ]
+      },
+      {
+        id: 'ht_34',
+        category: 'Lifestyle',
+        take: 'Window seats are overrated compared to aisle seats on flights',
+        agreeChips: [
+          'Standing up anytime without climbing over sleeping strangers is priceless.',
+          'Extra leg stretch into the aisle and faster exit after landing win.',
+          'After five minutes of clouds, every view looks identical anyway.'
+        ],
+        disagreeChips: [
+          'A solid wall to lean your head on makes sleeping actually possible.',
+          'Nobody bumps your elbow with a drink cart or wakes you for bathroom runs.',
+          'Watching city lights and mountain ranges from 35,000 feet never gets old.'
+        ]
+      },
+      {
+        id: 'ht_35',
+        category: 'Food',
+        take: 'Cold leftover pizza is better than reheated microwave pizza',
+        agreeChips: [
+          'Microwaving turns crust into rubber while cold pizza holds clean snap.',
+          'Cold cheese and seasoned sauce taste concentrated straight from the fridge.',
+          'Zero prep time and zero soggy bottom slice wins morning-after cravings.'
+        ],
+        disagreeChips: [
+          'Three minutes in a pan or air fryer restores crisp crust and molten cheese.',
+          'Congealed cold mozzarella feels like chewing flavored wax.',
+          'Pizza was engineered to be hot; cold slices are just laziness.'
+        ]
+      },
+      {
+        id: 'ht_36',
+        category: 'Culture',
+        take: 'The book is almost never actually better — people just like bragging',
+        agreeChips: [
+          'Films compress 400 pages of slow setup into two tight emotional hours.',
+          'Score, cinematography, and acting convey feeling faster than pages of adverbs.',
+          'Many "the book was better" claims come from folks who skimmed half of it.'
+        ],
+        disagreeChips: [
+          'Internal monologue and subtle worldbuilding cannot survive a 110-minute cut.',
+          'Books let your imagination cast and pace every scene perfectly.',
+          'Adaptations routinely flatten complex characters into simple archetypes.'
+        ]
+      },
+      {
+        id: 'ht_37',
+        category: 'Tech',
+        take: 'Group chats with more than eight people should expire after 30 days',
+        agreeChips: [
+          'Once the trip ends, twelve-person chats become endless meme dumps and mute buttons.',
+          'Real friends migrate back to small threads while big chats gather dust.',
+          'Auto-archiving keeps everyone’s inbox clean without awkward exits.'
+        ],
+        disagreeChips: [
+          'Those dormant mega-chats wake up instantly when reunion plans start.',
+          'Shared photo history inside an old group thread is an irreplaceable archive.',
+          'Muting exists — deleting the room wipes out memories needlessly.'
+        ]
+      },
+      {
+        id: 'ht_38',
+        category: 'Campus',
+        take: 'Handwritten notes beat laptops for actually remembering material',
+        agreeChips: [
+          'Writing slower forces your brain to summarize instead of typing transcripts.',
+          'Zero browser tabs or messages sneaking in to steal attention mid-class.',
+          'Diagrams, arrows, and margin cues stick visually during exams.'
+        ],
+        disagreeChips: [
+          'Searchable typed notes save hours when reviewing 12 weeks of material.',
+          'Fast lecturers leave pen writers stranded mid-sentence while slides move on.',
+          'Cloud sync means you never lose an entire semester to one spilled coffee.'
+        ]
+      },
+      {
+        id: 'ht_39',
+        category: 'Lifestyle',
+        take: 'Making your bed every morning is pointless busywork',
+        agreeChips: [
+          'Pulling sheets tight traps warmth and moisture instead of airing the mattress.',
+          'You climb right back in sixteen hours later; nobody inspects your pillows.',
+          'Those two minutes are better spent stretching or drinking water.'
+        ],
+        disagreeChips: [
+          'Walking into a tidy room at night drops stress immediately.',
+          'One small finished win at 7 AM sets discipline for tougher tasks.',
+          'Unmade sheets make an entire bedroom look messy even when clean.'
+        ]
+      },
+      {
+        id: 'ht_40',
+        category: 'Food',
+        take: 'Ranch dressing does not belong anywhere near pizza',
+        agreeChips: [
+          'Pizza already brings rich mozzarella and bright tomato sauce — mayo dilutes both.',
+          'Drowning quality crust in ranch hides cheap ingredients instead of elevating them.',
+          'Garlic oil or chili flakes sharpen flavor without turning slices heavy.'
+        ],
+        disagreeChips: [
+          'Cool herby tang against hot pepperoni and crisp crust is elite contrast.',
+          'Dry leftover edges practically beg for a creamy dip.',
+          'Ranch is optional on the side — dipping one bite hurts nobody.'
+        ]
+      },
+      {
+        id: 'ht_41',
+        category: 'Social',
+        take: 'Taking photos of your meal before eating is totally fine',
+        agreeChips: [
+          'Good plating is art; snapping a 3-second photo appreciates the craft.',
+          'Food memories double as travel and friendship journals years later.',
+          'People complaining about a two-second camera click spend more time judging.'
+        ],
+        disagreeChips: [
+          'Making everyone wait while hot pasta cools down kills table momentum.',
+          'Not every brunch plate needs a three-angle studio photoshoot.',
+          'Eating right away while steam rises beats chasing likes.'
+        ]
+      },
+      {
+        id: 'ht_42',
+        category: 'Culture',
+        take: 'Cover songs are sometimes way better than the original',
+        agreeChips: [
+          'Reimagining tempo and stripped-down vocals unlocks hidden emotion.',
+          'Fresh production rescues great songwriting trapped in dated mixes.',
+          'Music evolves when artists reinterpret classics through their own lens.'
+        ],
+        disagreeChips: [
+          'Originals carry the raw risk of inventing the melody from thin air.',
+          'Most covers just slow down an upbeat track with acoustic guitar for mood.',
+          'Without the first spark, a cover has nothing to stand on.'
+        ]
+      },
+      {
+        id: 'ht_43',
+        category: 'Tech',
+        take: 'Anyone using speakerphone in public should face community service',
+        agreeChips: [
+          'Nobody on the bus consented to hearing your loud dentist appointment.',
+          'Holding the phone to your ear works cleanly and costs zero dollars.',
+          'Public transit is noisy enough without FaceTime blasting at full volume.'
+        ],
+        disagreeChips: [
+          'Broken earpieces happen and holding calls hands-free helps while carrying bags.',
+          'Two people talking out loud on a train is the same volume as speakerphone.',
+          'Calm quick directions on speaker in an open street is harmless.'
+        ]
+      },
+      {
+        id: 'ht_44',
+        category: 'Lifestyle',
+        take: 'Grocery shopping hungry is a legitimate financial hazard',
+        agreeChips: [
+          'You walk in for toothpaste and walk out with four pastries and spicy chips.',
+          'Low blood sugar turns every colorful snack aisle into urgent survival.',
+          'Eating first saves thirty percent off every single receipt.'
+        ],
+        disagreeChips: [
+          'Shopping hungry inspires creative meals instead of buying boring staples.',
+          'A strict list overrides stomach cravings cleanly in ten minutes.',
+          'Dry crackers taste sad when you shop completely full and skip treats.'
+        ]
+      },
+      {
+        id: 'ht_45',
+        category: 'Food',
+        take: 'Flat-leaf fries beat crinkle-cut fries in every universe',
+        agreeChips: [
+          'Thin crispy edges give better crunch-to-potato ratio without mushy centers.',
+          'Crinkle fries hold lukewarm steam inside thick ridges and turn pale fast.',
+          'Shoestring and straight-cut fries stay crisp twice as long.'
+        ],
+        disagreeChips: [
+          'Crinkle ridges scoop twice as much sauce and hold seasoning in every groove.',
+          'Fluffy potato insides with crisp ridges beat dry hollow sticks.',
+          'Properly fried crinkle-cut carries real diner nostalgia.'
+        ]
+      },
+      {
+        id: 'ht_46',
+        category: 'Campus',
+        take: 'Attendance grades in college are completely ridiculous',
+        agreeChips: [
+          'Tuition is paid; if you ace every exam, sitting in a chair proves nothing.',
+          'Mandatory sign-in sheets treat grown adults like middle schoolers.',
+          'Professors use attendance points mainly when lectures fail to draw people.'
+        ],
+        disagreeChips: [
+          'Showing up consistently builds discussion skills exams cannot measure.',
+          'Without small nudges, half the class skips until panic week.',
+          'Reliability matters everywhere after graduation too.'
+        ]
+      },
+      {
+        id: 'ht_47',
+        category: 'Social',
+        take: 'Splitting up at a party is better than staying glued to one friend',
+        agreeChips: [
+          'Mingling separately doubles the stories and new faces you meet.',
+          'Hovering shoulder-to-shoulder makes approaching new circles awkward.',
+          'Checking in every hour gives freedom without losing your ride.'
+        ],
+        disagreeChips: [
+          'Leaving a friend alone in a crowded room feels risky and inconsiderate.',
+          'Inside jokes hit harder when your person witnesses the chaos live.',
+          'Staying close keeps everyone safe when the night gets chaotic.'
+        ]
+      },
+      {
+        id: 'ht_48',
+        category: 'Culture',
+        take: 'Live concerts are worse than studio albums unless the seats are great',
+        agreeChips: [
+          'Paying steep ticket fees to watch tiny dots behind raised phones disappoints.',
+          'Crowd chatter and muddy arena acoustics ruin subtle vocal harmonies.',
+          'Studio headphones deliver every layer cleanly without sticky floors.'
+        ],
+        disagreeChips: [
+          'Feeling bass in your chest alongside thousands singing cannot be recorded.',
+          'Live arrangements and raw energy transform songs into memories.',
+          'Even nosebleed energy beats sitting alone on a couch.'
+        ]
+      },
+      {
+        id: 'ht_49',
+        category: 'Tech',
+        take: 'Notification badges in red are psychological warfare',
+        agreeChips: [
+          'Bright red dots hijack visual attention even for useless promo emails.',
+          'Turning off every badge drops daily phone anxiety immediately.',
+          'Apps intentionally leave phantom badges just to pull thumbs back in.'
+        ],
+        disagreeChips: [
+          'Red dots let you spot missed calls and deadlines in half a second.',
+          'Clearing an inbox down to zero badge gives genuinely clean satisfaction.',
+          'Selective badges on messages keep important threads from slipping.'
+        ]
+      },
+      {
+        id: 'ht_50',
+        category: 'Lifestyle',
+        take: 'Clapping when an airplane lands is actually charming',
+        agreeChips: [
+          'We literally crossed an ocean in a metal tube; applause celebrates safe craft.',
+          'Rough turbulence landings genuinely earn a quick cheer for the crew.',
+          'Cynics hate harmless joy when strangers share relief together.'
+        ],
+        disagreeChips: [
+          'Landing the plane is literally the primary requirement of the ticket.',
+          'Pilots cannot hear cabin applause through a locked cockpit door anyway.',
+          'Clapping after a routine Tuesday flight makes everybody cringe.'
+        ]
+      },
+      {
+        id: 'ht_51',
+        category: 'Food',
+        take: 'Sparkling water tastes like television static with a hint of regret',
+        agreeChips: [
+          'Carbonation without sweetness feels like angry flavorless soda.',
+          'The lemon scent promises refreshment and delivers pure bitterness.',
+          'Still cold water hydrates cleanly without stinging your throat.'
+        ],
+        disagreeChips: [
+          'Crisp bubbles scratch the soda itch with zero sugar crash.',
+          'Lime sparkling water over ice feels festive at any dinner table.',
+          'Plain water feels flat once your palate adapts to crisp mineral fizz.'
+        ]
+      },
+      {
+        id: 'ht_52',
+        category: 'Social',
+        take: 'Saying "we should hang out soon" without picking a date is lying',
+        agreeChips: [
+          'If nobody opens a calendar right then, it is just polite small talk.',
+          'Real plans come with a day and time; vague promises fade forever.',
+          'Just say "great seeing you" instead of inventing fictional brunches.'
+        ],
+        disagreeChips: [
+          'It expresses genuine warmth even when both schedules are packed.',
+          'Planting the intention keeps the door open for when life slows down.',
+          'Not every sidewalk catch-up requires immediate event logistics.'
+        ]
+      }
+    ];
+
+    const UNIVERSAL_CUSTOM_CHIPS = {
+      agree: [
+        'Common sense and everyday lived experience back this motion completely.',
+        'The counter-argument relies on nostalgia rather than practical reality.',
+        'Once you test this side honestly, there is no going back.'
+      ],
+      disagree: [
+        'That claim ignores obvious real-world nuance and context.',
+        'Calling a personal preference a universal law collapses under scrutiny.',
+        'The opposition mistakes loud confidence for actual evidence.'
+      ]
+    };
+
+    // -----------------------------------------------------------------
+    // Audio Adapter (SoundFX with Web Audio Gavel / Click Fallback)
+    // -----------------------------------------------------------------
+    let fallbackCtx = null;
+    function getFallbackAudio() {
+      if (SoundFX?.muted) return null;
+      if (!fallbackCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) fallbackCtx = new AC();
+      }
+      if (fallbackCtx && fallbackCtx.state === 'suspended') {
+        fallbackCtx.resume().catch(() => {});
+      }
+      return fallbackCtx;
+    }
+
+    const AudioAdapter = {
+      gavelSlam() {
+        if (SoundFX && typeof SoundFX.playGavelSlam === 'function') {
+          SoundFX.playGavelSlam();
+          return;
+        }
+        const ctx = getFallbackAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(44, now + 0.095);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.5, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      },
+      typewriter() {
+        if (SoundFX && typeof SoundFX.playTypewriterClick === 'function') {
+          SoundFX.playTypewriterClick();
+          return;
+        }
+        const ctx = getFallbackAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(820, now);
+        osc.frequency.exponentialRampToValueAtTime(320, now + 0.01);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.015);
+      },
+      revealFlip() {
+        if (SoundFX && typeof SoundFX.playRevealFlip === 'function') {
+          SoundFX.playRevealFlip();
+        }
+      },
+      shuffle() {
+        if (SoundFX && typeof SoundFX.playCardShuffle === 'function') {
+          SoundFX.playCardShuffle();
+        }
+      },
+      flagLock() {
+        if (SoundFX && typeof SoundFX.playFlagLock === 'function') {
+          SoundFX.playFlagLock();
+        }
+      },
+      syncChime() {
+        if (SoundFX && typeof SoundFX.playSyncChime === 'function') {
+          SoundFX.playSyncChime();
+        }
+      }
+    };
+
+    // -----------------------------------------------------------------
+    // Quadratic Trauma Screen Shake & Gavel Strike Animation
+    // -----------------------------------------------------------------
+    const appShell = document.getElementById('app-shell');
+    function triggerTraumaShake() {
+      const start = performance.now();
+      const duration = 380;
+      function frame(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const trauma = (1 - t) * (1 - t);
+        const mag = trauma * 7.5;
+        const dx = (Math.random() * 2 - 1) * mag;
+        const dy = (Math.random() * 2 - 1) * mag * 0.7;
+        appShell.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+        if (t < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          appShell.style.transform = '';
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function triggerGavelStrike() {
+      const rig = document.getElementById('gavel-rig');
+      if (rig) {
+        rig.classList.remove('is-striking');
+        void rig.offsetWidth;
+        rig.classList.add('is-striking');
+      }
+      triggerTraumaShake();
+    }
+
+    // -----------------------------------------------------------------
+    // DOM References & State
+    // -----------------------------------------------------------------
+    const MAX_ROUNDS = 3;
+    const MAX_SHUFFLES = 2;
+    const MAX_ARG_CHARS = 160;
+    const MAX_CUSTOM_TAKE_CHARS = 120;
+
+    const stageEl = document.getElementById('stage');
+    const p1SlotEl = document.getElementById('p1-slot');
+    const p2SlotEl = document.getElementById('p2-slot');
+    const p1AvatarEl = document.getElementById('p1-avatar');
+    const p2AvatarEl = document.getElementById('p2-avatar');
+    const p1NameEl = document.getElementById('p1-name');
+    const p2NameEl = document.getElementById('p2-name');
+    const p1ScoreEl = document.getElementById('p1-score');
+    const p2ScoreEl = document.getElementById('p2-score');
+    const caseDotsEl = document.getElementById('case-dots');
+    const caseCounterEl = document.getElementById('case-counter');
+    const docketBtn = document.getElementById('docket-btn');
+    const docketDrawer = document.getElementById('docket-drawer');
+    const drawerTitle = document.getElementById('drawer-title');
+    const drawerBody = document.getElementById('drawer-body');
+    const drawerCloseBtn = document.getElementById('drawer-close-btn');
+    const soundBtn = document.getElementById('sound-btn');
+    const iconSoundOn = document.getElementById('icon-sound-on');
+    const iconSoundOff = document.getElementById('icon-sound-off');
+    const snapshotCanvas = document.getElementById('snapshot-canvas');
+
+    let p1Id = 'local_player_1';
+    let p2Id = 'solo_player_2';
+    let p1Profile = { id: p1Id, displayName: 'Player 1', avatarUrl: '' };
+    let p2Profile = { id: p2Id, displayName: 'Player 2', avatarUrl: '' };
+
+    let gameState = createInitialState();
+
+    // Ephemeral UI Draft State (never leaked to remote before commit)
+    let activePrompt = null;
+    let shufflesLeft = MAX_SHUFFLES;
+    let isCustomTake = false;
+    let customTakeText = '';
+    let draftStance = null; // 'agree' | 'disagree' | null
+    let draftArg = '';
+    let counterArg = '';
+
+    // Reveal / Replay State
+    let caseReveal = null; // { mode: 'live'|'replay', caseData, p2Id, p2Name, p2Stance, p2Argument, unsealed, entry, isFinal, onReplayDone }
+    let revealTimer = null;
+    let showingFinalDocket = false;
+
+    function createInitialState() {
+      return {
+        round: 1,
+        maxRounds: MAX_ROUNDS,
+        used_prompt_ids: [],
+        pending_case: null,
+        history: []
+      };
+    }
+
+    function normalizeState(raw) {
+      if (!raw || typeof raw !== 'object') {
+        return createInitialState();
+      }
+      const history = Array.isArray(raw.history) ? raw.history : [];
+      const usedIds = Array.isArray(raw.used_prompt_ids) ? raw.used_prompt_ids : [];
+      const round = typeof raw.round === 'number'
+        ? Math.min(MAX_ROUNDS, Math.max(1, raw.round))
+        : Math.min(MAX_ROUNDS, history.length + 1);
+      const pending = raw.pending_case && typeof raw.pending_case === 'object' && raw.pending_case.take
+        ? raw.pending_case
+        : null;
+
+      return {
+        round,
+        maxRounds: MAX_ROUNDS,
+        used_prompt_ids: usedIds,
+        pending_case: pending,
+        history
+      };
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getInitials(name) {
+      const parts = String(name || 'P').trim().split(/\s+/);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return String(name || 'P').slice(0, 2).toUpperCase();
+    }
+
+    function extractPlayers(bridgeState) {
+      const players = Array.isArray(bridgeState?.players) ? bridgeState.players : [];
+      const profiles = Array.isArray(bridgeState?.playerProfiles) ? bridgeState.playerProfiles : [];
+
+      p1Id = players[0] || bridgeState?.myUserId || 'local_player_1';
+      p2Id = players[1] || (p1Id === 'solo_player_2' ? 'local_player_1' : 'solo_player_2');
+
+      const findProfile = (id, fallbackName) => {
+        const match = profiles.find((p) => p && p.id === id);
+        return {
+          id,
+          displayName: match?.displayName || match?.username || fallbackName,
+          avatarUrl: match?.avatarUrl || ''
+        };
+      };
+
+      p1Profile = findProfile(p1Id, 'Player 1');
+      p2Profile = findProfile(p2Id, 'Player 2');
+    }
+
+    function getPlayerName(id) {
+      if (id === p1Id) return p1Profile.displayName;
+      if (id === p2Id) return p2Profile.displayName;
+      return 'Counsel';
+    }
+
+    function getOtherPlayerId(id) {
+      return id === p1Id ? p2Id : p1Id;
+    }
+
+    function isSoloMode() {
+      return Boolean(
+        GameBridge.state?.isSolo ||
+        GameBridge.passAndPlay ||
+        p1Id === p2Id ||
+        p2Id === 'solo_player_2'
+      );
+    }
+
+    function getActiveActorId() {
+      if (gameState.pending_case) {
+        return getOtherPlayerId(gameState.pending_case.p1Id);
+      }
+      return GameBridge.state?.turnUserId || p1Id;
+    }
+
+    function isMyTurnNow() {
+      if (GameBridge.state?.status === 'completed' || gameState.history.length >= MAX_ROUNDS) {
+        return false;
+      }
+      if (isSoloMode()) return true;
+      return GameBridge.state?.myUserId === getActiveActorId();
+    }
+
+    function computeScores(history = gameState.history) {
+      const scores = { [p1Id]: 0, [p2Id]: 0 };
+      for (const item of history) {
+        if (item.winner === 'p1' && item.p1Id) {
+          scores[item.p1Id] = (scores[item.p1Id] || 0) + 1;
+        } else if (item.winner === 'p2' && item.p2Id) {
+          scores[item.p2Id] = (scores[item.p2Id] || 0) + 1;
+        }
+      }
+      return scores;
+    }
+
+    function pickUnusedPrompt(excludeId = null) {
+      const usedSet = new Set(gameState.used_prompt_ids || []);
+      let pool = HOT_TAKES_POOL.filter((item) => !usedSet.has(item.id) && item.id !== excludeId);
+      if (pool.length === 0) {
+        pool = HOT_TAKES_POOL.filter((item) => item.id !== excludeId);
+      }
+      if (pool.length === 0) return HOT_TAKES_POOL[0];
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function getPromptById(id) {
+      return HOT_TAKES_POOL.find((item) => item.id === id) || null;
+    }
+
+    function ensureActivePrompt() {
+      if (!activePrompt || (gameState.used_prompt_ids || []).includes(activePrompt.id)) {
+        activePrompt = pickUnusedPrompt(activePrompt?.id || null);
+      }
+      return activePrompt;
+    }
+
+    function resetPhase1Drafts() {
+      activePrompt = pickUnusedPrompt();
+      shufflesLeft = MAX_SHUFFLES;
+      isCustomTake = false;
+      customTakeText = '';
+      draftStance = null;
+      draftArg = '';
+      counterArg = '';
+    }
+
+    // -----------------------------------------------------------------
+    // Sound Controls
+    // -----------------------------------------------------------------
+    function syncSoundIcons() {
+      const muted = Boolean(SoundFX?.muted);
+      iconSoundOn.classList.toggle('hidden-el', muted);
+      iconSoundOff.classList.toggle('hidden-el', !muted);
+    }
+
+    soundBtn.addEventListener('click', () => {
+      if (SoundFX && typeof SoundFX.toggleMute === 'function') {
+        SoundFX.toggleMute();
+      }
+      syncSoundIcons();
+    });
+
+    // -----------------------------------------------------------------
+    // Gavel SVG Component
+    // -----------------------------------------------------------------
+    function gavelRigSvg() {
+      return `
+        <div class="gavel-rig" id="gavel-rig" aria-hidden="true">
+          <div class="gavel-shockwave"></div>
+          <svg width="64" height="42" viewBox="0 0 64 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="woodHead" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#9a5628"/>
+                <stop offset="55%" stop-color="#6b3413"/>
+                <stop offset="100%" stop-color="#3e1b08"/>
+              </linearGradient>
+              <linearGradient id="woodHandle" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#8b481e"/>
+                <stop offset="100%" stop-color="#48210b"/>
+              </linearGradient>
+              <linearGradient id="brassBand" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#fde68a"/>
+                <stop offset="50%" stop-color="#d97706"/>
+                <stop offset="100%" stop-color="#78350f"/>
+              </linearGradient>
+              <linearGradient id="soundBlock" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#6e3817"/>
+                <stop offset="100%" stop-color="#2c1306"/>
+              </linearGradient>
+            </defs>
+            <!-- Sound Block Base -->
+            <ellipse cx="22" cy="37" rx="16" ry="3.2" fill="rgba(0,0,0,0.45)"/>
+            <path d="M9 32.5C9 31.1 14.8 30 22 30C29.2 30 35 31.1 35 32.5V35.5C35 36.9 29.2 38 22 38C14.8 38 9 36.9 9 35.5V32.5Z" fill="url(#soundBlock)" stroke="rgba(251,191,36,0.28)" stroke-width="0.7"/>
+            <ellipse cx="22" cy="32.5" rx="13" ry="2.2" fill="#82441e" stroke="rgba(255,255,255,0.14)" stroke-width="0.6"/>
+            <!-- Animated Gavel Mallet -->
+            <g class="gavel-mallet">
+              <!-- Handle -->
+              <rect x="24" y="21" width="34" height="4.2" rx="2.1" fill="url(#woodHandle)" stroke="rgba(0,0,0,0.35)" stroke-width="0.6"/>
+              <rect x="53" y="20.6" width="5" height="5" rx="1.4" fill="url(#brassBand)"/>
+              <!-- Mallet Head -->
+              <rect x="13" y="13" width="14" height="19" rx="3" fill="url(#woodHead)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7"/>
+              <rect x="12.2" y="12.5" width="15.6" height="2.6" rx="1.1" fill="url(#brassBand)"/>
+              <rect x="12.2" y="30" width="15.6" height="2.6" rx="1.1" fill="url(#brassBand)"/>
+            </g>
+          </svg>
+        </div>
+      `;
+    }
+
+    function renderGavelHeader(kicker, statusText) {
+      return `
+        <div class="gavel-stage">
+          <div class="gavel-meta">
+            <span class="gavel-kicker">${escapeHtml(kicker)}</span>
+            <span class="gavel-status">${escapeHtml(statusText)}</span>
+          </div>
+          ${gavelRigSvg()}
+        </div>
+      `;
+    }
+
+    // -----------------------------------------------------------------
+    // Top Bar & Docket Drawer
+    // -----------------------------------------------------------------
+    function renderAvatar(el, profile) {
+      if (profile.avatarUrl) {
+        el.innerHTML = `<img src="${escapeHtml(profile.avatarUrl)}" alt="${escapeHtml(profile.displayName)}"/>`;
+      } else {
+        el.textContent = getInitials(profile.displayName);
+      }
+    }
+
+    function updateTopBar() {
+      renderAvatar(p1AvatarEl, p1Profile);
+      renderAvatar(p2AvatarEl, p2Profile);
+      p1NameEl.textContent = p1Profile.displayName;
+      p2NameEl.textContent = p2Profile.displayName;
+
+      const scores = computeScores(gameState.history);
+      p1ScoreEl.textContent = String(scores[p1Id] || 0);
+      p2ScoreEl.textContent = String(scores[p2Id] || 0);
+
+      const matchDone = showingFinalDocket || gameState.history.length >= MAX_ROUNDS || GameBridge.state?.status === 'completed';
+      const activeActor = getActiveActorId();
+
+      p1SlotEl.classList.toggle('active', !matchDone && activeActor === p1Id);
+      p1SlotEl.classList.toggle('inactive', !matchDone && activeActor !== p1Id);
+      p2SlotEl.classList.toggle('active', !matchDone && activeActor === p2Id);
+      p2SlotEl.classList.toggle('inactive', !matchDone && activeActor !== p2Id);
+
+      const currentCaseNum = Math.min(MAX_ROUNDS, gameState.history.length + 1);
+      caseCounterEl.textContent = matchDone ? 'Docket 3/3' : `Case ${currentCaseNum}/${MAX_ROUNDS}`;
+
+      const dots = caseDotsEl.querySelectorAll('.case-dot');
+      dots.forEach((dot, idx) => {
+        dot.className = 'case-dot';
+        const past = gameState.history[idx];
+        if (past) {
+          if (past.winner === 'tie') {
+            dot.classList.add('done-tie');
+          } else {
+            const winPlayerId = past.winner === 'p1' ? past.p1Id : past.p2Id;
+            dot.classList.add(winPlayerId === p1Id ? 'done-p1' : 'done-p2');
+          }
+        } else if (!matchDone && idx === gameState.history.length) {
+          dot.classList.add('current');
+        }
+      });
+
+      docketBtn.classList.toggle('hidden-el', gameState.history.length === 0);
+    }
+
+    function buildCaseArchiveHtml(entry) {
+      const p1IsAgree = entry.p1Stance === 'agree';
+      const defenseSide = p1IsAgree
+        ? { name: entry.p1Name, arg: entry.p1Argument, isWinner: entry.winner === 'p1' }
+        : { name: entry.p2Name, arg: entry.p2Argument, isWinner: entry.winner === 'p2' };
+      const prosSide = p1IsAgree
+        ? { name: entry.p2Name, arg: entry.p2Argument, isWinner: entry.winner === 'p2' }
+        : { name: entry.p1Name, arg: entry.p1Argument, isWinner: entry.winner === 'p1' };
+
+      let verdictText = 'Hung Jury (Tie)';
+      if (entry.winner === 'p1') verdictText = `${entry.p1Name} Stronger`;
+      if (entry.winner === 'p2') verdictText = `${entry.p2Name} Stronger`;
+
+      return `
+        <div class="docket-case">
+          <div class="docket-case-head">
+            <div class="motion-tags">
+              <span class="case-pill tabular">Case ${entry.round}</span>
+              <span class="category-pill">${escapeHtml(entry.category || 'Motion')}</span>
+            </div>
+            <span class="docket-case-verdict">${escapeHtml(verdictText)}</span>
+          </div>
+          <p class="docket-case-motion">"${escapeHtml(entry.take)}"</p>
+          <div class="docket-case-sides">
+            <div class="docket-side agree ${defenseSide.isWinner ? 'win' : ''}">
+              <div class="docket-side-top agree">
+                <span>DEFENSE • ${escapeHtml(defenseSide.name)}</span>
+              </div>
+              <p class="docket-side-text">${escapeHtml(defenseSide.arg)}</p>
+            </div>
+            <div class="docket-side disagree ${prosSide.isWinner ? 'win' : ''}">
+              <div class="docket-side-top disagree">
+                <span>PROSECUTION • ${escapeHtml(prosSide.name)}</span>
+              </div>
+              <p class="docket-side-text">${escapeHtml(prosSide.arg)}</p>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    docketBtn.addEventListener('click', () => {
+      drawerTitle.textContent = `Court Docket (${gameState.history.length}/${MAX_ROUNDS})`;
+      drawerBody.innerHTML = gameState.history.map(buildCaseArchiveHtml).join('');
+      docketDrawer.classList.add('open');
+    });
+
+    drawerCloseBtn.addEventListener('click', () => {
+      docketDrawer.classList.remove('open');
+    });
+
+    docketDrawer.addEventListener('click', (e) => {
+      if (e.target === docketDrawer) docketDrawer.classList.remove('open');
+    });
+
+    // -----------------------------------------------------------------
+    // 16:9 Chat Bubble Snapshot Generator (Zero Argument Leak)
+    // -----------------------------------------------------------------
+    function drawFallbackSnapshot(opts) {
+      const W = 640;
+      const H = 360;
+      const ctx = snapshotCanvas.getContext('2d');
+      if (!ctx) return snapshotCanvas;
+
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, opts.bgStart || '#1c1218');
+      grad.addColorStop(1, opts.bgEnd || '#0c0a0e');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = opts.accentColor || '#d97706';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(24, 24, W - 48, H - 48);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(opts.title || 'Hot Takes Courtroom', 44, 58);
+
+      ctx.fillStyle = '#d4d4d8';
+      ctx.textAlign = 'right';
+      ctx.fillText(opts.badgeText || '', W - 44, 58);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fafafa';
+      ctx.font = '700 22px Georgia, serif';
+      const words = String(opts.promptText || '').split(/\s+/);
+      let line = '';
+      let y = 128;
+      for (const word of words) {
+        const test = line ? `${line} ${word}` : word;
+        if (ctx.measureText(test).width > W - 88) {
+          ctx.fillText(line, 44, y);
+          line = word;
+          y += 30;
+          if (y > 218) break;
+        } else {
+          line = test;
+        }
+      }
+      if (line && y <= 218) ctx.fillText(line, 44, y);
+
+      ctx.fillStyle = '#a1a1aa';
+      ctx.font = '500 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(opts.subText || '', 44, 260);
+
+      ctx.fillStyle = '#e4e4e7';
+      ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(opts.leftPill || '', 44, 306);
+      ctx.textAlign = 'right';
+      ctx.fillText(opts.rightPill || '', W - 44, 306);
+      ctx.textAlign = 'left';
+
+      return snapshotCanvas;
+    }
+
+    function buildCommitSnapshot(stateToSnap, mode, winnerId = null) {
+      const scores = computeScores(stateToSnap.history || []);
+      const s1 = scores[p1Id] || 0;
+      const s2 = scores[p2Id] || 0;
+
+      let opts;
+      if (mode === 'completed') {
+        const winName = winnerId === 'draw' ? 'Hung Supreme Court' : `${getPlayerName(winnerId)} Prevails`;
+        opts = {
+          bgStart: '#1c1218',
+          bgEnd: '#0c0a0e',
+          accentColor: '#d97706',
+          title: 'Hot Takes Courtroom',
+          badgeText: 'FINAL • 3/3',
+          promptText: winName,
+          subText: `Supreme Court Final Docket • ${p1Profile.displayName} ${s1} — ${s2} ${p2Profile.displayName}`,
+          leftPill: `${p1Profile.displayName}: ${s1}`,
+          rightPill: `${p2Profile.displayName}: ${s2}`
+        };
+      } else {
+        // NEVER include p1Argument on the snapshot canvas while brief is sealed
+        const pending = stateToSnap.pending_case;
+        const stanceLabel = pending?.p1Stance === 'agree' ? 'Defense (Agree)' : 'Prosecution (Disagree)';
+        opts = {
+          bgStart: '#1c1218',
+          bgEnd: '#0c0a0e',
+          accentColor: pending?.p1Stance === 'agree' ? '#10b981' : '#ef4444',
+          title: 'Hot Takes Courtroom',
+          badgeText: `CASE ${pending?.round || stateToSnap.round}/${MAX_ROUNDS}`,
+          promptText: `"${pending?.take || ''}"`,
+          subText: `${pending?.p1Name || 'Counsel'} took ${stanceLabel} — Opening Brief Sealed`,
+          leftPill: `${p1Profile.displayName}: ${s1}`,
+          rightPill: `${p2Profile.displayName}: ${s2}`
+        };
+      }
+
+      if (SharedSnapshotRenderer && typeof SharedSnapshotRenderer.renderSnapshot === 'function') {
+        try {
+          return SharedSnapshotRenderer.renderSnapshot(opts);
+        } catch {
+          return drawFallbackSnapshot(opts);
+        }
+      }
+      return drawFallbackSnapshot(opts);
+    }
+
+    // -----------------------------------------------------------------
+    // Render Controller
+    // -----------------------------------------------------------------
+    function renderUI() {
+      updateTopBar();
+
+      // 1. Live or Replay Simultaneous Reveal
+      if (caseReveal) {
+        renderRevealView();
+        return;
+      }
+
+      // 2. Match Complete -> Supreme Court Final Docket
+      const matchDone = showingFinalDocket || gameState.history.length >= MAX_ROUNDS || GameBridge.state?.status === 'completed';
+      if (matchDone) {
+        renderFinalDocketView();
+        return;
+      }
+
+      // 3. Remote Opponent's Turn
+      if (!isMyTurnNow()) {
+        renderWaitingView();
+        return;
+      }
+
+      // 4. Phase 2: Opposing Counsel Counter-Brief
+      if (gameState.pending_case) {
+        renderPhase2View();
+        return;
+      }
+
+      // 5. Phase 1: Filing Opening Brief
+      renderPhase1View();
+    }
+
+    // -----------------------------------------------------------------
+    // Phase 1: Filing Opening Brief
+    // -----------------------------------------------------------------
+    function renderPhase1View() {
+      const prompt = ensureActivePrompt();
+      const actorId = getActiveActorId();
+      const actorName = getPlayerName(actorId);
+      const currentCase = Math.min(MAX_ROUNDS, gameState.history.length + 1);
+      const takeText = isCustomTake ? customTakeText : prompt.take;
+      const categoryLabel = isCustomTake ? 'Custom' : prompt.category;
+
+      const chips = draftStance
+        ? (isCustomTake ? UNIVERSAL_CUSTOM_CHIPS[draftStance] : (draftStance === 'agree' ? prompt.agreeChips : prompt.disagreeChips))
+        : [];
+
+      const chipsHtml = chips.map((c, idx) => `
+        <button type="button" class="starter-chip ${draftArg === c ? 'selected' : ''}" data-chip-idx="${idx}">
+          ${escapeHtml(c)}
+        </button>
+      `).join('');
+
+      const canSubmit = takeText.trim().length > 0 && Boolean(draftStance) && draftArg.trim().length > 0;
+
+      stageEl.innerHTML = `
+        ${renderGavelHeader(`Case ${currentCase} • Opening`, `${actorName} to File Brief`)}
+
+        <section class="motion-card">
+          <div class="motion-head">
+            <div class="motion-tags">
+              <span class="category-pill">${escapeHtml(categoryLabel)}</span>
+            </div>
+            <div class="motion-controls">
+              <button type="button" class="mini-btn" id="shuffle-btn" ${isCustomTake || shufflesLeft <= 0 ? 'disabled' : ''}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>
+                </svg>
+                <span class="tabular">Shuffle (${shufflesLeft})</span>
+              </button>
+              <button type="button" class="mini-btn ${isCustomTake ? 'active' : ''}" id="custom-toggle-btn">
+                <span>${isCustomTake ? 'Use Deck' : 'Custom'}</span>
+              </button>
+            </div>
+          </div>
+
+          ${isCustomTake ? `
+            <div class="custom-motion-wrap">
+              <textarea
+                class="custom-motion-input"
+                id="custom-take-input"
+                rows="2"
+                maxlength="${MAX_CUSTOM_TAKE_CHARS}"
+                placeholder="Enter your courtroom motion..."
+              >${escapeHtml(customTakeText)}</textarea>
+              <div class="custom-motion-foot tabular" id="custom-take-count">${customTakeText.length}/${MAX_CUSTOM_TAKE_CHARS}</div>
+            </div>
+          ` : `
+            <blockquote class="motion-quote">"${escapeHtml(prompt.take)}"</blockquote>
+          `}
+        </section>
+
+        <div class="bench-selector">
+          <button type="button" class="bench-choice agree ${draftStance === 'agree' ? 'selected' : ''}" data-stance="agree">
+            <span class="bench-choice-title">DEFENSE • AGREE</span>
+            <span class="bench-choice-sub">Defend this take</span>
+          </button>
+          <button type="button" class="bench-choice disagree ${draftStance === 'disagree' ? 'selected' : ''}" data-stance="disagree">
+            <span class="bench-choice-title">PROSECUTION • DISAGREE</span>
+            <span class="bench-choice-sub">Tear it apart</span>
+          </button>
+        </div>
+
+        <section class="brief-panel ${draftStance ? `bench-${draftStance}` : ''}" id="brief-panel">
+          <div class="brief-panel-head">
+            <span class="brief-owner">
+              ${draftStance
+                ? `<span class="bench-badge ${draftStance}"><span class="bench-dot"></span>${draftStance === 'agree' ? 'DEFENSE • AGREE' : 'PROSECUTION • DISAGREE'}</span>`
+                : 'Your Brief'}
+            </span>
+            <span class="char-counter tabular" id="p1-char-count">${draftArg.length}/${MAX_ARG_CHARS}</span>
+          </div>
+
+          ${chips.length > 0 ? `<div class="chips-row" id="p1-chips-row">${chipsHtml}</div>` : ''}
+
+          <textarea
+            class="brief-textarea"
+            id="p1-arg-input"
+            rows="2"
+            maxlength="${MAX_ARG_CHARS}"
+            placeholder="${draftStance ? 'Write your argument...' : 'Select Agree or Disagree above'}"
+            ${draftStance ? '' : 'disabled'}
+          >${escapeHtml(draftArg)}</textarea>
+        </section>
+
+        <button type="button" class="primary-btn" id="file-brief-btn" ${canSubmit ? '' : 'disabled'}>
+          <span>File Opening Brief</span>
+        </button>
+      `;
+
+      const fileBtn = document.getElementById('file-brief-btn');
+      const argInput = document.getElementById('p1-arg-input');
+      const charCountEl = document.getElementById('p1-char-count');
+
+      function refreshPhase1Btn() {
+        const activeTake = isCustomTake ? customTakeText : prompt.take;
+        fileBtn.disabled = !(activeTake.trim().length > 0 && Boolean(draftStance) && draftArg.trim().length > 0);
+      }
+
+      document.getElementById('shuffle-btn').addEventListener('click', () => {
+        if (isCustomTake || shufflesLeft <= 0) return;
+        shufflesLeft -= 1;
+        activePrompt = pickUnusedPrompt(activePrompt?.id || null);
+        draftArg = '';
+        AudioAdapter.shuffle();
+        renderPhase1View();
+      });
+
+      document.getElementById('custom-toggle-btn').addEventListener('click', () => {
+        isCustomTake = !isCustomTake;
+        draftArg = '';
+        AudioAdapter.flagLock();
+        renderPhase1View();
+      });
+
+      if (isCustomTake) {
+        const customInput = document.getElementById('custom-take-input');
+        const customCount = document.getElementById('custom-take-count');
+        customInput.addEventListener('input', () => {
+          const clean = customInput.value.replace(/[\r\n]+/g, ' ').slice(0, MAX_CUSTOM_TAKE_CHARS);
+          if (clean !== customInput.value) customInput.value = clean;
+          customTakeText = clean;
+          customCount.textContent = `${clean.length}/${MAX_CUSTOM_TAKE_CHARS}`;
+          AudioAdapter.typewriter();
+          refreshPhase1Btn();
+        });
+      }
+
+      stageEl.querySelectorAll('[data-stance]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-stance');
+          if (draftStance !== next) {
+            draftStance = next;
+            draftArg = '';
+            AudioAdapter.flagLock();
+            renderPhase1View();
+          }
+        });
+      });
+
+      stageEl.querySelectorAll('#p1-chips-row [data-chip-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-chip-idx'));
+          const chosen = (chips[idx] || '').slice(0, MAX_ARG_CHARS);
+          draftArg = chosen;
+          argInput.value = chosen;
+          charCountEl.textContent = `${chosen.length}/${MAX_ARG_CHARS}`;
+          stageEl.querySelectorAll('#p1-chips-row .starter-chip').forEach((cEl, j) => {
+            cEl.classList.toggle('selected', j === idx);
+          });
+          AudioAdapter.typewriter();
+          refreshPhase1Btn();
+        });
+      });
+
+      argInput.addEventListener('input', () => {
+        const clean = argInput.value.replace(/[\r\n]+/g, ' ').slice(0, MAX_ARG_CHARS);
+        if (clean !== argInput.value) argInput.value = clean;
+        draftArg = clean;
+        charCountEl.textContent = `${clean.length}/${MAX_ARG_CHARS}`;
+        stageEl.querySelectorAll('#p1-chips-row .starter-chip').forEach((cEl) => {
+          cEl.classList.toggle('selected', cEl.textContent.trim() === clean.trim());
+        });
+        AudioAdapter.typewriter();
+        refreshPhase1Btn();
+      });
+
+      fileBtn.addEventListener('click', () => {
+        if (fileBtn.disabled) return;
+        const finalTake = (isCustomTake ? customTakeText : prompt.take).trim().slice(0, MAX_CUSTOM_TAKE_CHARS);
+        const finalArg = draftArg.trim().slice(0, MAX_ARG_CHARS);
+        if (!finalTake || !draftStance || !finalArg) return;
+
+        fileBtn.disabled = true;
+
+        const curActorId = getActiveActorId();
+        const curActorName = getPlayerName(curActorId);
+        const opponentId = getOtherPlayerId(curActorId);
+        const usedPromptIds = [...(gameState.used_prompt_ids || [])];
+        if (!isCustomTake && prompt.id && !usedPromptIds.includes(prompt.id)) {
+          usedPromptIds.push(prompt.id);
+        }
+
+        const prevResolved = gameState.history.length > 0
+          ? gameState.history[gameState.history.length - 1]
+          : null;
+
+        const nextState = {
+          round: currentCase,
+          maxRounds: MAX_ROUNDS,
+          used_prompt_ids: usedPromptIds,
+          pending_case: {
+            round: currentCase,
+            promptId: isCustomTake ? 'custom' : prompt.id,
+            category: categoryLabel,
+            take: finalTake,
+            p1Id: curActorId,
+            p1Name: curActorName,
+            p1Stance: draftStance,
+            p1Argument: finalArg
+          },
+          history: [...gameState.history]
+        };
+
+        triggerGavelStrike();
+        AudioAdapter.gavelSlam();
+
+        resetPhase1Drafts();
+
+        const snapCanvas = buildCommitSnapshot(nextState, 'pending');
+        GameBridge.commitTurn({
+          lastMove: {
+            type: prevResolved ? 'resolve_and_file' : 'file_brief',
+            round: currentCase,
+            p1Id: curActorId,
+            resolvedCase: prevResolved
+          },
+          currentState: nextState,
+          nextTurnUserId: opponentId,
+          status: 'active',
+          canvas: snapCanvas
+        });
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Phase 2: Opposing Counsel & Gavel Reveal
+    // -----------------------------------------------------------------
+    function renderPhase2View() {
+      const pending = gameState.pending_case;
+      const p2ActorId = getOtherPlayerId(pending.p1Id);
+      const p2ActorName = getPlayerName(p2ActorId);
+      const p2Stance = pending.p1Stance === 'agree' ? 'disagree' : 'agree';
+
+      const promptObj = pending.promptId && pending.promptId !== 'custom'
+        ? getPromptById(pending.promptId)
+        : null;
+      const chips = promptObj
+        ? (p2Stance === 'agree' ? promptObj.agreeChips : promptObj.disagreeChips)
+        : UNIVERSAL_CUSTOM_CHIPS[p2Stance];
+
+      const chipsHtml = chips.map((c, idx) => `
+        <button type="button" class="starter-chip ${counterArg === c ? 'selected' : ''}" data-p2-chip="${idx}">
+          ${escapeHtml(c)}
+        </button>
+      `).join('');
+
+      const canUnseal = counterArg.trim().length > 0;
+
+      stageEl.innerHTML = `
+        ${renderGavelHeader(`Case ${pending.round} • Rebuttal`, `${p2ActorName} Takes Opposing Bench`)}
+
+        <section class="motion-card">
+          <div class="motion-head">
+            <div class="motion-tags">
+              <span class="case-pill tabular">Case ${pending.round}/${MAX_ROUNDS}</span>
+              <span class="category-pill">${escapeHtml(pending.category || 'Motion')}</span>
+            </div>
+          </div>
+          <blockquote class="motion-quote">"${escapeHtml(pending.take)}"</blockquote>
+        </section>
+
+        <div class="sealed-card">
+          <div class="sealed-left">
+            <span class="sealed-counsel">${escapeHtml(pending.p1Name)}'s Opening Brief</span>
+            <span class="bench-badge ${pending.p1Stance}">
+              <span class="bench-dot"></span>
+              ${pending.p1Stance === 'agree' ? 'DEFENSE • AGREE' : 'PROSECUTION • DISAGREE'}
+            </span>
+          </div>
+          <span class="sealed-stamp">🔒 Sealed by Court Clerk</span>
+        </div>
+
+        <section class="brief-panel bench-${p2Stance}">
+          <div class="brief-panel-head">
+            <span class="bench-badge ${p2Stance}">
+              <span class="bench-dot"></span>
+              ${p2Stance === 'agree' ? 'DEFENSE • AGREE' : 'PROSECUTION • DISAGREE'}
+            </span>
+            <span class="char-counter tabular" id="p2-char-count">${counterArg.length}/${MAX_ARG_CHARS}</span>
+          </div>
+
+          <div class="chips-row" id="p2-chips-row">${chipsHtml}</div>
+
+          <textarea
+            class="brief-textarea"
+            id="p2-arg-input"
+            rows="2"
+            maxlength="${MAX_ARG_CHARS}"
+            placeholder="Write ${escapeHtml(p2ActorName)}'s counter-argument..."
+          >${escapeHtml(counterArg)}</textarea>
+        </section>
+
+        <button type="button" class="primary-btn" id="slam-unseal-btn" ${canUnseal ? '' : 'disabled'}>
+          <span>Slam Gavel &amp; Unseal</span>
+        </button>
+      `;
+
+      const unsealBtn = document.getElementById('slam-unseal-btn');
+      const argInput = document.getElementById('p2-arg-input');
+      const charCountEl = document.getElementById('p2-char-count');
+
+      function refreshPhase2Btn() {
+        unsealBtn.disabled = counterArg.trim().length === 0;
+      }
+
+      stageEl.querySelectorAll('#p2-chips-row [data-p2-chip]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-p2-chip'));
+          const chosen = (chips[idx] || '').slice(0, MAX_ARG_CHARS);
+          counterArg = chosen;
+          argInput.value = chosen;
+          charCountEl.textContent = `${chosen.length}/${MAX_ARG_CHARS}`;
+          stageEl.querySelectorAll('#p2-chips-row .starter-chip').forEach((cEl, j) => {
+            cEl.classList.toggle('selected', j === idx);
+          });
+          AudioAdapter.typewriter();
+          refreshPhase2Btn();
+        });
+      });
+
+      argInput.addEventListener('input', () => {
+        const clean = argInput.value.replace(/[\r\n]+/g, ' ').slice(0, MAX_ARG_CHARS);
+        if (clean !== argInput.value) argInput.value = clean;
+        counterArg = clean;
+        charCountEl.textContent = `${clean.length}/${MAX_ARG_CHARS}`;
+        stageEl.querySelectorAll('#p2-chips-row .starter-chip').forEach((cEl) => {
+          cEl.classList.toggle('selected', cEl.textContent.trim() === clean.trim());
+        });
+        AudioAdapter.typewriter();
+        refreshPhase2Btn();
+      });
+
+      unsealBtn.addEventListener('click', () => {
+        if (unsealBtn.disabled) return;
+        const finalCounter = counterArg.trim().slice(0, MAX_ARG_CHARS);
+        if (!finalCounter) return;
+        unsealBtn.disabled = true;
+        counterArg = '';
+
+        startCourtroomReveal({
+          mode: 'live',
+          caseData: pending,
+          p2Id: p2ActorId,
+          p2Name: p2ActorName,
+          p2Stance,
+          p2Argument: finalCounter,
+          isFinal: gameState.history.length + 1 >= MAX_ROUNDS
+        });
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Simultaneous Courtroom Reveal & Jury Verdict
+    // -----------------------------------------------------------------
+    function clearRevealTimer() {
+      if (revealTimer) {
+        clearTimeout(revealTimer);
+        revealTimer = null;
+      }
+    }
+
+    function startCourtroomReveal(opts) {
+      clearRevealTimer();
+      caseReveal = {
+        ...opts,
+        unsealed: false
+      };
+      renderUI();
+
+      triggerGavelStrike();
+      AudioAdapter.gavelSlam();
+      AudioAdapter.revealFlip();
+
+      revealTimer = setTimeout(() => {
+        if (!caseReveal) return;
+        caseReveal.unsealed = true;
+        stageEl.querySelectorAll('.bench-pane').forEach((pane) => {
+          pane.classList.add('unsealed');
+        });
+      }, 90);
+    }
+
+    function renderRevealView() {
+      const r = caseReveal;
+      const isReplay = r.mode === 'replay';
+      const data = r.caseData;
+
+      const p1Side = {
+        role: 'p1',
+        id: data.p1Id,
+        name: data.p1Name,
+        stance: data.p1Stance,
+        argument: data.p1Argument
+      };
+      const p2Side = {
+        role: 'p2',
+        id: r.p2Id,
+        name: r.p2Name,
+        stance: r.p2Stance,
+        argument: r.p2Argument
+      };
+
+      // Always keep DEFENSE (Agree) on left bench and PROSECUTION (Disagree) on right bench
+      const leftBench = p1Side.stance === 'agree' ? p1Side : p2Side;
+      const rightBench = p1Side.stance === 'agree' ? p2Side : p1Side;
+      const verdict = r.entry?.winner || null;
+
+      let actionHtml = '';
+      if (isReplay) {
+        actionHtml = `
+          <button type="button" class="primary-btn" id="reveal-continue-btn">
+            <span>Continue</span>
+            <span class="btn-arrow">&rarr;</span>
+          </button>
+        `;
+      } else if (!verdict) {
+        actionHtml = `
+          <div class="jury-dock">
+            <span class="jury-label">Jury Verdict</span>
+            <div class="jury-stamps">
+              <button type="button" class="stamp-btn ${p1Side.stance}" data-verdict="p1">${escapeHtml(p1Side.name)} Stronger</button>
+              <button type="button" class="stamp-btn tie" data-verdict="tie">Hung Jury</button>
+              <button type="button" class="stamp-btn ${p2Side.stance}" data-verdict="p2">${escapeHtml(p2Side.name)} Stronger</button>
+            </div>
+          </div>
+        `;
+      } else if (gameState.history.length < MAX_ROUNDS) {
+        const nextCaseNum = gameState.history.length + 1;
+        actionHtml = `
+          <button type="button" class="primary-btn" id="next-case-btn">
+            <span>Next Case (Case ${nextCaseNum})</span>
+            <span class="btn-arrow">&rarr;</span>
+          </button>
+        `;
+      }
+
+      const headerStatus = verdict
+        ? (verdict === 'tie' ? 'Hung Jury (Tie)' : `${verdict === 'p1' ? p1Side.name : p2Side.name} Stronger`)
+        : 'Both Briefs Unsealed';
+
+      stageEl.innerHTML = `
+        ${renderGavelHeader(`Case ${data.round} • ${isReplay ? 'Court Record' : 'Verdict'}`, headerStatus)}
+
+        <section class="motion-card">
+          <div class="motion-head">
+            <div class="motion-tags">
+              <span class="case-pill tabular">Case ${data.round}/${MAX_ROUNDS}</span>
+              <span class="category-pill">${escapeHtml(data.category || 'Motion')}</span>
+            </div>
+          </div>
+          <blockquote class="motion-quote">"${escapeHtml(data.take)}"</blockquote>
+        </section>
+
+        <div class="split-bench">
+          <article class="bench-pane ${leftBench.stance} ${r.unsealed ? 'unsealed' : ''} ${verdict === leftBench.role ? 'winner' : ''}">
+            <div class="bench-pane-head">
+              <span class="bench-badge ${leftBench.stance}"><span class="bench-dot"></span>DEFENSE • AGREE</span>
+              <span class="bench-counsel">${escapeHtml(leftBench.name)}</span>
+            </div>
+            <p class="bench-arg">${escapeHtml(leftBench.argument)}</p>
+            ${verdict === leftBench.role ? '<span class="verdict-seal">Stronger Case</span>' : ''}
+          </article>
+
+          <article class="bench-pane ${rightBench.stance} ${r.unsealed ? 'unsealed' : ''} ${verdict === rightBench.role ? 'winner' : ''}">
+            <div class="bench-pane-head">
+              <span class="bench-badge ${rightBench.stance}"><span class="bench-dot"></span>PROSECUTION • DISAGREE</span>
+              <span class="bench-counsel">${escapeHtml(rightBench.name)}</span>
+            </div>
+            <p class="bench-arg">${escapeHtml(rightBench.argument)}</p>
+            ${verdict === rightBench.role ? '<span class="verdict-seal">Stronger Case</span>' : ''}
+          </article>
+        </div>
+
+        ${actionHtml}
+      `;
+
+      if (isReplay) {
+        document.getElementById('reveal-continue-btn').addEventListener('click', () => {
+          clearRevealTimer();
+          const done = r.onReplayDone;
+          caseReveal = null;
+          if (typeof done === 'function') done();
+        });
+        return;
+      }
+
+      if (!verdict) {
+        stageEl.querySelectorAll('[data-verdict]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const chosenVerdict = btn.getAttribute('data-verdict'); // 'p1' | 'p2' | 'tie'
+            const entry = {
+              round: data.round,
+              promptId: data.promptId,
+              category: data.category,
+              take: data.take,
+              p1Id: data.p1Id,
+              p1Name: data.p1Name,
+              p1Stance: data.p1Stance,
+              p1Argument: data.p1Argument,
+              p2Id: r.p2Id,
+              p2Name: r.p2Name,
+              p2Stance: r.p2Stance,
+              p2Argument: r.p2Argument,
+              winner: chosenVerdict
+            };
+
+            const updatedHistory = [...gameState.history, entry];
+            const nextRound = Math.min(MAX_ROUNDS, updatedHistory.length + 1);
+
+            gameState = {
+              round: nextRound,
+              maxRounds: MAX_ROUNDS,
+              used_prompt_ids: [...(gameState.used_prompt_ids || [])],
+              pending_case: null,
+              history: updatedHistory
+            };
+
+            AudioAdapter.syncChime();
+
+            if (updatedHistory.length >= MAX_ROUNDS) {
+              const finalScores = computeScores(updatedHistory);
+              const s1 = finalScores[p1Id] || 0;
+              const s2 = finalScores[p2Id] || 0;
+              const winnerId = s1 > s2 ? p1Id : s2 > s1 ? p2Id : 'draw';
+
+              const snapCanvas = buildCommitSnapshot(gameState, 'completed', winnerId);
+              caseReveal = null;
+              showingFinalDocket = true;
+
+              GameBridge.commitTurn({
+                lastMove: {
+                  type: 'verdict_final',
+                  round: entry.round,
+                  resolvedCase: entry
+                },
+                currentState: gameState,
+                nextTurnUserId: r.p2Id,
+                status: 'completed',
+                winnerId,
+                canvas: snapCanvas
+              });
+
+              renderUI();
+            } else {
+              caseReveal.entry = entry;
+              caseReveal.unsealed = true;
+              renderUI();
+            }
+          });
+        });
+      } else {
+        const nextBtn = document.getElementById('next-case-btn');
+        if (nextBtn) {
+          nextBtn.addEventListener('click', () => {
+            clearRevealTimer();
+            const nextOpenerId = caseReveal.entry.p2Id;
+            caseReveal = null;
+            resetPhase1Drafts();
+            GameBridge.turnUserId = nextOpenerId;
+            GameBridge.state.turnUserId = nextOpenerId;
+            if (isSoloMode()) {
+              GameBridge.myUserId = nextOpenerId;
+              GameBridge.state.myUserId = nextOpenerId;
+            }
+            renderUI();
+          });
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // Waiting View (Remote 2-Player Async)
+    // -----------------------------------------------------------------
+    function renderWaitingView() {
+      const waitingOnId = getActiveActorId();
+      const waitingOnName = getPlayerName(waitingOnId);
+      const pending = gameState.pending_case;
+
+      if (pending && pending.p1Id === GameBridge.state?.myUserId) {
+        stageEl.innerHTML = `
+          ${renderGavelHeader(`Case ${pending.round} • Brief Filed`, `Waiting for ${waitingOnName}`)}
+          <section class="motion-card">
+            <div class="motion-head">
+              <div class="motion-tags">
+                <span class="case-pill tabular">Case ${pending.round}/${MAX_ROUNDS}</span>
+                <span class="category-pill">${escapeHtml(pending.category || 'Motion')}</span>
+              </div>
+              <span class="bench-badge ${pending.p1Stance}">
+                <span class="bench-dot"></span>
+                ${pending.p1Stance === 'agree' ? 'DEFENSE • AGREE' : 'PROSECUTION • DISAGREE'}
+              </span>
+            </div>
+            <blockquote class="motion-quote">"${escapeHtml(pending.take)}"</blockquote>
+          </section>
+          <div class="wait-card">
+            <span class="wait-title">Your Opening Brief</span>
+            <p class="wait-sub">${escapeHtml(pending.p1Argument)}</p>
+          </div>
+        `;
+        return;
+      }
+
+      stageEl.innerHTML = `
+        ${renderGavelHeader(`Case ${gameState.round} • Recess`, `Waiting for ${waitingOnName}`)}
+        <div class="wait-card">
+          <span class="wait-title">${escapeHtml(waitingOnName)} has the floor</span>
+        </div>
+      `;
+    }
+
+    // -----------------------------------------------------------------
+    // Supreme Court Final Docket
+    // -----------------------------------------------------------------
+    function renderFinalDocketView() {
+      const scores = computeScores(gameState.history);
+      const s1 = scores[p1Id] || 0;
+      const s2 = scores[p2Id] || 0;
+      const isDraw = s1 === s2;
+      const winnerId = isDraw ? 'draw' : (s1 > s2 ? p1Id : p2Id);
+      const headline = isDraw ? 'Court Deadlocked (Draw)' : `${getPlayerName(winnerId)} Prevails`;
+
+      const docketHtml = gameState.history.map(buildCaseArchiveHtml).join('');
+
+      stageEl.innerHTML = `
+        <section class="docket-hero">
+          <div class="docket-head">
+            <div>
+              <div class="docket-kicker">Supreme Court Final Docket</div>
+              <h2 class="docket-title">${escapeHtml(headline)}</h2>
+            </div>
+            <span class="case-pill tabular">${s1} — ${s2}</span>
+          </div>
+          <div class="docket-duo">
+            <div class="docket-player ${winnerId === p1Id ? 'winner' : ''}">
+              <span class="docket-p-name">${escapeHtml(p1Profile.displayName)}</span>
+              <span class="docket-p-score tabular">${s1}</span>
+            </div>
+            <div class="docket-player ${winnerId === p2Id ? 'winner' : ''}">
+              <span class="docket-p-name">${escapeHtml(p2Profile.displayName)}</span>
+              <span class="docket-p-score tabular">${s2}</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="docket-list">${docketHtml}</div>
+      `;
+    }
+
+    // -----------------------------------------------------------------
+    // GameBridge Integration
+    // -----------------------------------------------------------------
+    GameBridge.init({
+      onInit(state) {
+        syncSoundIcons();
+        extractPlayers(state);
+        gameState = normalizeState(state.currentState);
+        showingFinalDocket = gameState.history.length >= MAX_ROUNDS || state.status === 'completed';
+        caseReveal = null;
+        resetPhase1Drafts();
+        renderUI();
+      },
+
+      onRenderState(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        if (!caseReveal) {
+          showingFinalDocket = gameState.history.length >= MAX_ROUNDS || state?.status === 'completed';
+          renderUI();
+        } else {
+          updateTopBar();
+        }
+      },
+
+      async onAnimateMove(lastMove, previousState, currentState, state) {
+        if (state) extractPlayers(state);
+        const resolved = lastMove?.resolvedCase;
+        if (!resolved) {
+          if (lastMove?.type === 'file_brief') {
+            triggerGavelStrike();
+            AudioAdapter.gavelSlam();
+          }
+          return;
+        }
+
+        const prevNormalized = normalizeState(previousState);
+        const nextNormalized = normalizeState(currentState);
+        gameState = prevNormalized;
+        updateTopBar();
+
+        await new Promise((resolve) => {
+          let finished = false;
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(autoTimer);
+            resolve();
+          };
+          const autoTimer = setTimeout(() => {
+            clearRevealTimer();
+            caseReveal = null;
+            finish();
+          }, 3200);
+
+          startCourtroomReveal({
+            mode: 'replay',
+            caseData: resolved,
+            p2Id: resolved.p2Id,
+            p2Name: resolved.p2Name,
+            p2Stance: resolved.p2Stance,
+            p2Argument: resolved.p2Argument,
+            entry: resolved,
+            isFinal: nextNormalized.history.length >= MAX_ROUNDS,
+            onReplayDone: finish
+          });
+
+          setTimeout(() => {
+            gameState = nextNormalized;
+            updateTopBar();
+          }, 450);
+        });
+      },
+
+      onUnlockControls(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        caseReveal = null;
+        showingFinalDocket = gameState.history.length >= MAX_ROUNDS || state?.status === 'completed';
+        if (!activePrompt || (gameState.used_prompt_ids || []).includes(activePrompt.id)) {
+          resetPhase1Drafts();
+        }
+        renderUI();
+      },
+
+      onSpectateMode(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        caseReveal = null;
+        showingFinalDocket = gameState.history.length >= MAX_ROUNDS || state?.status === 'completed';
+        renderUI();
+      }
+    });
+
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'SET_PASS_AND_PLAY') {
+        const enabled = e.data.payload?.enabled !== undefined ? Boolean(e.data.payload.enabled) : true;
+        GameBridge.state.isSolo = enabled;
+        if (enabled && GameBridge.state.status === 'active') {
+          GameBridge.state.myUserId = GameBridge.state.turnUserId || GameBridge.state.players[0];
+          GameBridge.isLocked = false;
+          renderUI();
+        }
+      }
+    });
+  </script>
+</body>
+</html>

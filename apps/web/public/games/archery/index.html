@@ -1,0 +1,2647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>GamePigeon Archery — Chat.SO</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0284c7;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      touch-action: none;
+    }
+
+    #app-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: #09090b;
+    }
+
+    canvas#gameCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+      z-index: 1;
+    }
+
+    /* HUD Overlay */
+    .hud-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: env(safe-area-inset-top, 12px) 14px env(safe-area-inset-bottom, 14px) 14px;
+    }
+
+    /* Top Navigation & Scoreboard */
+    .hud-top {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      max-width: 440px;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 9999px;
+      padding: 6px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .player-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .player-card.active-turn {
+      position: relative;
+    }
+
+    .player-card.active-turn::after {
+      content: '';
+      position: absolute;
+      bottom: -4px;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: #38bdf8;
+      border-radius: 2px;
+      box-shadow: none;
+    }
+
+    .player-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 13px;
+      color: #fff;
+      border: 1.5px solid rgba(255, 255, 255, 0.4);
+      flex-shrink: 0;
+    }
+
+    .player-avatar.opponent {
+      background: linear-gradient(135deg, #f43f5e, #be123c);
+    }
+
+    .player-info {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .player-name {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      max-width: 96px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .player-score {
+      font-size: 17px;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .round-pill {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 3px 12px;
+    }
+
+    .round-title {
+      font-size: 10px;
+      text-transform: uppercase;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #38bdf8;
+    }
+
+    .round-distance {
+      font-size: 13px;
+      font-weight: 800;
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      border-radius: 50%;
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 14px;
+      transition: all 0.15s ease;
+      outline: none;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+      transform: scale(1.05);
+    }
+
+    /* Sub-bar: Wind & Arrow Counters */
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      max-width: 440px;
+      padding: 0 4px;
+    }
+
+    /* Wind Badge */
+    .wind-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 5px 12px;
+      border-radius: 9999px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      font-variant-numeric: tabular-nums;
+      transition: border-color 0.3s ease, background 0.3s ease;
+    }
+
+    .wind-arrow {
+      font-size: 14px;
+      display: inline-block;
+      transition: transform 0.3s ease;
+    }
+
+    .wind-calm {
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #34d399;
+    }
+
+    .wind-moderate {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+    }
+
+    .wind-gusty {
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #f87171;
+    }
+
+    /* Arrow Quiver tracker */
+    .arrows-quiver {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 5px 12px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .arrow-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #475569;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      transition: all 0.2s ease;
+    }
+
+    .arrow-dot.ready {
+      background: #facc15;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 3px rgba(0, 0, 0, 0.35);
+      border-color: #fff;
+    }
+
+    .arrow-dot.shot {
+      background: rgba(255, 255, 255, 0.2);
+      border-color: transparent;
+    }
+
+    .is-embedded #muteBtn {
+      display: none !important;
+    }
+
+    /* Floating Hit Score Toast */
+    .score-popup {
+      position: absolute;
+      top: 36%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.6);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+      transition: all 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .score-popup.show {
+      transform: translate(-50%, -50%) scale(1);
+      opacity: 1;
+    }
+
+    .score-banner {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid rgba(250, 204, 21, 0.8);
+      border-radius: 9999px;
+      padding: 8px 24px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), 0 0 20px rgba(250, 204, 21, 0.4);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .score-banner-text {
+      font-size: 22px;
+      font-weight: 900;
+      color: #facc15;
+      letter-spacing: -0.02em;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    }
+
+    .score-subtext {
+      font-size: 12px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    /* Inset Target Loupe Magnifier (Bottom-Right) */
+    .loupe-container {
+      position: absolute;
+      bottom: 18px;
+      right: 14px;
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      background: #0f172a;
+      border: 3px solid #e2e8f0;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), inset 0 2px 6px rgba(255, 255, 255, 0.4);
+      overflow: hidden;
+      pointer-events: auto;
+      z-index: 25;
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .loupe-container:hover {
+      transform: scale(1.05);
+    }
+
+    canvas#loupeCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .loupe-label {
+      position: absolute;
+      bottom: 4px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 8px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.85);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+    }
+
+    /* Instruction / Action Pill (Bottom Center) */
+    .aim-guide-pill {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 8px 18px;
+      border-radius: 9999px;
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .aim-guide-pill.hidden {
+      opacity: 0;
+      transform: translateX(-50%) translateY(12px);
+    }
+
+    /* Game Over Modal */
+    .modal-backdrop {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(10, 15, 30, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+      padding: 16px;
+    }
+
+    .modal-backdrop.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 24px;
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 360px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8);
+      text-align: center;
+      transform: translateY(16px) scale(0.95);
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .modal-backdrop.visible .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-icon {
+      font-size: 48px;
+      margin-bottom: 12px;
+      line-height: 1;
+    }
+
+    .modal-title {
+      font-size: 24px;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+
+    .modal-subtitle {
+      font-size: 14px;
+      color: #94a3b8;
+      margin-bottom: 20px;
+    }
+
+    .scores-table {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 20px;
+    }
+
+    .score-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .score-row:last-child {
+      border-bottom: none;
+      font-weight: 800;
+      font-size: 16px;
+      color: #facc15;
+    }
+
+    .score-row-label {
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
+    .score-row-val {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .modal-btn {
+      width: 100%;
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      border: none;
+      border-radius: 14px;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      padding: 12px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(14, 165, 233, 0.4);
+      transition: all 0.15s ease;
+    }
+
+    .modal-btn:hover {
+      background: linear-gradient(135deg, #38bdf8, #0369a1);
+      transform: translateY(-1px);
+    }
+  </style>
+</head>
+<body>
+  <div id="app-container">
+    <!-- Main 3D Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UI Overlay Layer -->
+    <div class="hud-layer">
+      <!-- Top Bar -->
+      <div class="hud-top">
+        <div class="top-bar">
+          <!-- Player 1 -->
+          <div class="player-card" id="cardP1">
+            <div class="player-avatar" id="avatarP1">P1</div>
+            <div class="player-info">
+              <span class="player-name" id="nameP1">Player 1</span>
+              <span class="player-score" id="scoreP1">0</span>
+            </div>
+          </div>
+
+          <!-- Round & Distance Badge -->
+          <div class="round-pill">
+            <span class="round-title" id="roundTitle">Round 1</span>
+            <span class="round-distance" id="roundDist">30m</span>
+          </div>
+
+          <!-- Player 2 -->
+          <div class="player-card" id="cardP2">
+            <div class="player-info" style="align-items: flex-end;">
+              <span class="player-name" id="nameP2">Player 2</span>
+              <span class="player-score" id="scoreP2">0</span>
+            </div>
+            <div class="player-avatar opponent" id="avatarP2">P2</div>
+          </div>
+
+          <!-- Mute Toggle -->
+          <button class="icon-btn" id="muteBtn" title="Toggle Sound">🔊</button>
+        </div>
+
+        <!-- Sub status row: Wind Badge & Arrow count -->
+        <div class="status-row">
+          <div class="wind-badge wind-calm" id="windBadge">
+            <span class="wind-arrow" id="windArrow">◀</span>
+            <span id="windText">2.4 mph</span>
+          </div>
+
+          <div class="arrows-quiver">
+            <span style="opacity: 0.8; font-size: 11px;">ARROWS:</span>
+            <span class="arrow-dot ready" id="dot1"></span>
+            <span class="arrow-dot ready" id="dot2"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aim Guide Pill -->
+      <div class="aim-guide-pill" id="aimGuidePill">
+        <span>🎯</span>
+        <span id="guideText">Touch & drag to aim • Release to shoot</span>
+      </div>
+
+      <!-- Bottom Right Inset Loupe Magnifier -->
+      <div class="loupe-container" id="loupeContainer" title="Target Close-Up">
+        <canvas id="loupeCanvas" width="208" height="208"></canvas>
+        <div class="loupe-label">Target Zoom</div>
+      </div>
+    </div>
+
+    <!-- Floating Score Popup -->
+    <div class="score-popup" id="scorePopup">
+      <div class="score-banner">
+        <span class="score-banner-text" id="scoreBannerText">+10 BULLSEYE! 🎯</span>
+      </div>
+      <div class="score-subtext" id="scoreBannerSub">PERFECT SHOT</div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div class="modal-backdrop" id="gameOverModal">
+      <div class="modal-card">
+        <div class="modal-icon" id="modalIcon">🏆</div>
+        <div class="modal-title" id="modalTitle">Victory!</div>
+        <div class="modal-subtitle" id="modalSubtitle">Match Completed</div>
+
+        <div class="scores-table">
+          <div class="score-row">
+            <span class="score-row-label">Round 1 (30m)</span>
+            <span class="score-row-val" id="r1Score">0 - 0</span>
+          </div>
+          <div class="score-row">
+            <span class="score-row-label">Round 2 (50m)</span>
+            <span class="score-row-val" id="r2Score">0 - 0</span>
+          </div>
+          <div class="score-row">
+            <span class="score-row-label">Round 3 (70m)</span>
+            <span class="score-row-val" id="r3Score">0 - 0</span>
+          </div>
+          <div class="score-row">
+            <span class="score-row-label">Final Score</span>
+            <span class="score-row-val" id="finalScore">0 - 0</span>
+          </div>
+        </div>
+
+        <button class="modal-btn" id="modalDoneBtn">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { GameBridge } from '../shared/GameBridge.js?v=13';
+    import { SoundFX } from '../shared/SoundFX.js?v=13';
+
+    // Constants
+    const ROUND_DISTANCES = [30, 50, 70]; // meters for Round 1, 2, 3
+    const MAX_ROUNDS = 3;
+    const ARROWS_PER_TURN = 2;
+    const STAMINA_DURATION = 5.0; // 5 seconds to shoot before tremor exhaustion
+
+    // Target Dimensions in relative target units
+    // Standard World Archery 10-ring target proportions:
+    // Outer diameter = 122cm, Ring width = 6.1cm each (10 rings = 100% radius)
+    // Ring 10: 10% radius, Inner X: 5% radius
+    const RING_RADII_FRACTIONS = [
+      { ring: 'X', maxR: 0.05, score: 10, label: '10X BULLSEYE! 🎯✨', color: '#facc15' },
+      { ring: 10, maxR: 0.10, score: 10, label: '10 BULLSEYE! 🎯', color: '#facc15' },
+      { ring: 9, maxR: 0.20, score: 9, label: '+9 GOLD 🟡', color: '#eab308' },
+      { ring: 8, maxR: 0.30, score: 8, label: '+8 RED 🔴', color: '#dc2626' },
+      { ring: 7, maxR: 0.40, score: 7, label: '+7 RED 🔴', color: '#b91c1c' },
+      { ring: 6, maxR: 0.50, score: 6, label: '+6 BLUE 🔵', color: '#0284c7' },
+      { ring: 5, maxR: 0.60, score: 5, label: '+5 BLUE 🔵', color: '#0369a1' },
+      { ring: 4, maxR: 0.70, score: 4, label: '+4 BLACK ⚫', color: '#1e293b' },
+      { ring: 3, maxR: 0.80, score: 3, label: '+3 BLACK ⚫', color: '#0f172a' },
+      { ring: 2, maxR: 0.90, score: 2, label: '+2 WHITE ⚪', color: '#f8fafc' },
+      { ring: 1, maxR: 1.00, score: 1, label: '+1 WHITE ⚪', color: '#e2e8f0' }
+    ];
+
+    // State Variables
+    let canvas, ctx;
+    let loupeCanvas, loupeCtx;
+    let dpr = 1;
+    let width = 0;
+    let height = 0;
+
+    let gameState = {
+      round: 1,
+      targetDistance: 30, // meters
+      windSpeed: 2.4, // mph
+      windAngle: 0.4, // direction: -1.0 (hard left) to +1.0 (hard right)
+      windVy: 0.05, // subtle vertical draft
+      scores: { p1: [], p2: [] },
+      totalScores: { p1: 0, p2: 0 },
+      currentShooterId: '',
+      isMyTurn: false,
+      isReplaying: false,
+      arrowsLeftInTurn: 2,
+      shotsInCurrentTurn: [], // array of shot results for current 2-arrow turn
+      pinnedArrows: [], // all arrows permanently pinned to the target in current round
+      lastLandedShot: null,
+    };
+
+    // Camera and Animation State
+    let camera = {
+      zoom: 1.0,
+      targetZoom: 1.0,
+      panX: 0,
+      panY: 0,
+      shake: 0,
+    };
+
+    // Aiming State
+    let isDrawing = false;
+    let isBotThinking = false;
+    let justFinishedReplay = false;
+    let drawStartTime = 0;
+    let stamina = 1.0;
+    let aimOffset = { x: 0, y: 0 }; // relative aim adjustment from drag
+    let touchStartPos = { x: 0, y: 0 };
+    let initialAim = { x: 0, y: 0 };
+
+    // Active Arrow Flight Animation
+    let flyingArrow = null; // { t, duration, startX, startY, endX, endY, progress, score, ringInfo, ... }
+
+    // Scenery Assets Cache & Procedural elements
+    let clouds = [];
+    let treeOffsets = [];
+    let targetStandWiggle = 0;
+    let sparkParticles = [];
+
+    // DOM Elements
+    const dom = {
+      nameP1: document.getElementById('nameP1'),
+      nameP2: document.getElementById('nameP2'),
+      scoreP1: document.getElementById('scoreP1'),
+      scoreP2: document.getElementById('scoreP2'),
+      cardP1: document.getElementById('cardP1'),
+      cardP2: document.getElementById('cardP2'),
+      avatarP1: document.getElementById('avatarP1'),
+      avatarP2: document.getElementById('avatarP2'),
+      roundTitle: document.getElementById('roundTitle'),
+      roundDist: document.getElementById('roundDist'),
+      windBadge: document.getElementById('windBadge'),
+      windArrow: document.getElementById('windArrow'),
+      windText: document.getElementById('windText'),
+      dot1: document.getElementById('dot1'),
+      dot2: document.getElementById('dot2'),
+      scorePopup: document.getElementById('scorePopup'),
+      scoreBannerText: document.getElementById('scoreBannerText'),
+      scoreBannerSub: document.getElementById('scoreBannerSub'),
+      aimGuidePill: document.getElementById('aimGuidePill'),
+      guideText: document.getElementById('guideText'),
+      muteBtn: document.getElementById('muteBtn'),
+      gameOverModal: document.getElementById('gameOverModal'),
+      modalIcon: document.getElementById('modalIcon'),
+      modalTitle: document.getElementById('modalTitle'),
+      modalSubtitle: document.getElementById('modalSubtitle'),
+      r1Score: document.getElementById('r1Score'),
+      r2Score: document.getElementById('r2Score'),
+      r3Score: document.getElementById('r3Score'),
+      finalScore: document.getElementById('finalScore'),
+      modalDoneBtn: document.getElementById('modalDoneBtn'),
+      loupeContainer: document.getElementById('loupeContainer'),
+    };
+
+    /**
+     * Initialization & Canvas Setup
+     */
+    function init() {
+      canvas = document.getElementById('gameCanvas');
+      ctx = canvas.getContext('2d');
+
+      loupeCanvas = document.getElementById('loupeCanvas');
+      loupeCtx = loupeCanvas.getContext('2d');
+
+      window.addEventListener('resize', onResize);
+      onResize();
+
+      // Setup Clouds & Midground Trees
+      clouds = [
+        { x: width * 0.1, y: height * 0.12, w: 140, h: 42, speed: 0.14 },
+        { x: width * 0.55, y: height * 0.08, w: 190, h: 52, speed: 0.09 },
+        { x: width * 0.82, y: height * 0.16, w: 120, h: 36, speed: 0.18 },
+      ];
+
+      for (let i = 0; i < 32; i++) {
+        treeOffsets.push({
+          xFrac: (i + 0.5) / 32 + (Math.random() - 0.5) * 0.02,
+          heightScale: 0.75 + Math.random() * 0.5,
+          greenTint: Math.random() * 0.15,
+        });
+      }
+
+      setupInputListeners();
+      setupMuteButton();
+
+      // Initialize Bridge
+      GameBridge.init({
+        onInit: (state) => {
+          syncFromBridgeState(state);
+        },
+        onRenderState: (state, meta) => {
+          syncFromBridgeState(meta, state);
+          if (justFinishedReplay && state === meta?.currentState) {
+            justFinishedReplay = false;
+          }
+        },
+        onAnimateMove: async (lastMove, prevState, currState, meta) => {
+          await replayOpponentShots(lastMove, currState, prevState);
+        },
+        onUnlockControls: (state, meta) => {
+          syncFromBridgeState(meta);
+          updateGuidePill();
+        },
+        onSpectateMode: (state, meta) => {
+          syncFromBridgeState(meta);
+          updateGuidePill();
+        },
+        onBotTurn: (currentState, bridgeState) => {
+          void runBotTurn(currentState, bridgeState);
+        },
+      });
+
+      // Pass and Play host synchronization
+      window.addEventListener('message', (e) => {
+        if (e.data?.type === 'SET_PASS_AND_PLAY') {
+          if (!GameBridge.state.isSolo || GameBridge.state.isBotMatch) return;
+          const enabled = e.data.payload?.enabled !== undefined ? Boolean(e.data.payload.enabled) : true;
+          GameBridge.state.isSolo = enabled;
+          if (enabled) {
+            GameBridge.state.myUserId = GameBridge.state.turnUserId || GameBridge.state.players[0];
+            GameBridge.isLocked = false;
+          }
+          syncFromBridgeState(GameBridge.state);
+          updateGuidePill();
+        }
+      });
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function onResize() {
+      dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      width = rect.width;
+      height = rect.height;
+
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+
+      // Loupe Canvas High DPI
+      const loupeRect = loupeCanvas.getBoundingClientRect();
+      loupeCanvas.width = Math.floor(loupeRect.width * (window.devicePixelRatio || 2));
+      loupeCanvas.height = Math.floor(loupeRect.height * (window.devicePixelRatio || 2));
+    }
+
+    function setupMuteButton() {
+      if (window.parent && window.parent !== window) {
+        document.documentElement.classList.add('is-embedded');
+        if (dom.muteBtn) dom.muteBtn.style.display = 'none';
+      }
+      dom.muteBtn.textContent = SoundFX.muted ? '🔇' : '🔊';
+      dom.muteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isMuted = SoundFX.toggleMute();
+        dom.muteBtn.textContent = isMuted ? '🔇' : '🔊';
+      });
+
+      dom.modalDoneBtn.addEventListener('click', () => {
+        dom.gameOverModal.classList.remove('visible');
+        if (GameBridge.state.matchId) {
+          // In standalone mode or finished, reset state
+          resetForNewGame();
+        }
+      });
+    }
+
+    function resetForNewGame() {
+      const p1 = GameBridge.state.players[0] || 'player1';
+      const p2 = GameBridge.state.players[1] || 'player2';
+      isBotThinking = false;
+      justFinishedReplay = false;
+      isDrawing = false;
+      flyingArrow = null;
+      camera.targetZoom = 1.0;
+      gameState.round = 1;
+      gameState.targetDistance = ROUND_DISTANCES[0];
+      gameState.windSpeed = parseFloat((1.5 + Math.random() * 3.0).toFixed(1));
+      gameState.windAngle = Math.random() > 0.5 ? 0.6 : -0.6;
+      gameState.scores = { [p1]: [], [p2]: [] };
+      gameState.totalScores = { [p1]: 0, [p2]: 0 };
+      gameState.arrowsLeftInTurn = 2;
+      gameState.shotsInCurrentTurn = [];
+      gameState.pinnedArrows = [];
+      gameState.lastLandedShot = null;
+      dom.gameOverModal.classList.remove('visible');
+      updateHUD();
+      renderLoupe();
+    }
+
+    /**
+     * Helper to resolve distinct player IDs for 1P/2P sessions
+     */
+    function getDistinctPlayers(meta = GameBridge.state) {
+      const p1 = meta?.players?.[0] || 'player1';
+      let p2 = meta?.players?.[1] || 'solo_player_2';
+      if (p2 === p1) {
+        p2 = 'solo_player_2';
+      }
+      return { p1, p2 };
+    }
+
+    /**
+     * Synchronize with GameBridge State
+     */
+    function syncFromBridgeState(bridgeMeta, stateOverride = null) {
+      if (!bridgeMeta) return;
+
+      const { p1, p2 } = getDistinctPlayers(bridgeMeta);
+
+      // Player names & avatars
+      const prof1 = bridgeMeta.playerProfiles?.find((p) => p.id === p1);
+      const prof2 = bridgeMeta.playerProfiles?.find((p) => p.id === p2);
+
+      const botDiffRaw = String(bridgeMeta.botDifficulty || bridgeMeta.currentState?.botDifficulty || 'rookie');
+      const formattedBotName = `${botDiffRaw.charAt(0).toUpperCase()}${botDiffRaw.slice(1)} Bot`;
+      const defaultP2Name = bridgeMeta.isBotMatch
+        ? formattedBotName
+        : (bridgeMeta.isSolo ? 'Player 2 (Solo)' : 'Player 2');
+
+      dom.nameP1.textContent = prof1?.displayName || 'Player 1';
+      dom.nameP2.textContent = prof2?.displayName || defaultP2Name;
+      dom.avatarP1.textContent = (prof1?.displayName || 'P1').substring(0, 2).toUpperCase();
+      dom.avatarP2.textContent = bridgeMeta.isBotMatch
+        ? '🤖'
+        : (prof2?.displayName || 'P2').substring(0, 2).toUpperCase();
+
+      const cur = stateOverride || bridgeMeta.currentState || {};
+      gameState.round = cur.round || 1;
+      gameState.targetDistance = ROUND_DISTANCES[gameState.round - 1] || 30;
+      gameState.windSpeed = cur.windSpeed !== undefined ? cur.windSpeed : 2.6;
+      gameState.windAngle = cur.windAngle !== undefined ? cur.windAngle : 0.4;
+
+      gameState.arrowsLeftInTurn = cur.arrowsLeftInTurn !== undefined ? cur.arrowsLeftInTurn : 2;
+      gameState.shotsInCurrentTurn = Array.isArray(cur.shotsInCurrentTurn) ? [...cur.shotsInCurrentTurn] : [];
+
+      gameState.scores[p1] = Array.isArray(cur.scores?.[p1]) ? [...cur.scores[p1]] : [];
+      gameState.scores[p2] = Array.isArray(cur.scores?.[p2]) ? [...cur.scores[p2]] : [];
+      gameState.totalScores[p1] = cur.totalScores?.[p1] || 0;
+      gameState.totalScores[p2] = cur.totalScores?.[p2] || 0;
+
+      gameState.currentShooterId = bridgeMeta.turnUserId || p1;
+      const isBotTurn = Boolean(bridgeMeta.isBotMatch && gameState.currentShooterId === p2);
+      gameState.isMyTurn =
+        !isBotThinking &&
+        !isBotTurn &&
+        !GameBridge.isLocked &&
+        (bridgeMeta.isSolo || bridgeMeta.myUserId === bridgeMeta.turnUserId);
+
+      // Pinned arrows for current round
+      if (Array.isArray(cur.pinnedArrows)) {
+        gameState.pinnedArrows = [...cur.pinnedArrows];
+      } else {
+        gameState.pinnedArrows = [];
+      }
+
+      const isRenderingPrevState = Boolean(
+        stateOverride &&
+        bridgeMeta.previousState &&
+        stateOverride === bridgeMeta.previousState
+      );
+      const isPreReplayRender =
+        isRenderingPrevState ||
+        (GameBridge._isManualReplaying && !justFinishedReplay) ||
+        gameState.isReplaying;
+
+      if (bridgeMeta.status === 'completed' && !isPreReplayRender) {
+        showGameOverModal(bridgeMeta.winnerId, p1, p2);
+      } else {
+        dom.gameOverModal.classList.remove('visible');
+      }
+
+      updateHUD();
+      renderLoupe();
+    }
+
+    /**
+     * UI Updates
+     */
+    function updateHUD() {
+      const { p1, p2 } = getDistinctPlayers(GameBridge.state);
+
+      dom.scoreP1.textContent = gameState.totalScores[p1] || 0;
+      dom.scoreP2.textContent = gameState.totalScores[p2] || 0;
+
+      const isP1Turn = gameState.currentShooterId === p1;
+      dom.cardP1.classList.toggle('active-turn', isP1Turn);
+      dom.cardP2.classList.toggle('active-turn', !isP1Turn);
+
+      dom.roundTitle.textContent = `Round ${gameState.round} of 3`;
+      dom.roundDist.textContent = `${gameState.targetDistance}m`;
+
+      // Wind badge
+      const speed = Math.abs(gameState.windSpeed).toFixed(1);
+      const isLeft = gameState.windAngle < 0;
+      dom.windArrow.textContent = isLeft ? '◀' : '▶';
+      dom.windText.textContent = `${speed} mph`;
+
+      dom.windBadge.classList.remove('wind-calm', 'wind-moderate', 'wind-gusty');
+      if (speed < 3.0) {
+        dom.windBadge.classList.add('wind-calm');
+      } else if (speed < 6.0) {
+        dom.windBadge.classList.add('wind-moderate');
+      } else {
+        dom.windBadge.classList.add('wind-gusty');
+      }
+
+      // Arrows Quiver Dots
+      if (gameState.arrowsLeftInTurn === 2) {
+        dom.dot1.className = 'arrow-dot ready';
+        dom.dot2.className = 'arrow-dot ready';
+      } else if (gameState.arrowsLeftInTurn === 1) {
+        dom.dot1.className = 'arrow-dot shot';
+        dom.dot2.className = 'arrow-dot ready';
+      } else {
+        dom.dot1.className = 'arrow-dot shot';
+        dom.dot2.className = 'arrow-dot shot';
+      }
+
+      updateGuidePill();
+    }
+
+    function updateGuidePill() {
+      if (gameState.isReplaying) {
+        dom.aimGuidePill.classList.remove('hidden');
+        dom.guideText.textContent = 'Replaying last turn... 🎬';
+      } else if (GameBridge.state.status === 'completed') {
+        dom.aimGuidePill.classList.remove('hidden');
+        dom.guideText.textContent = 'Match Complete 🏁';
+      } else if (isBotThinking || (GameBridge.state.isBotMatch && !gameState.isMyTurn)) {
+        dom.aimGuidePill.classList.remove('hidden');
+        dom.guideText.textContent = `${dom.nameP2.textContent || 'Bot'} is aiming... 🤖`;
+      } else if (GameBridge.isLocked || !gameState.isMyTurn) {
+        dom.aimGuidePill.classList.remove('hidden');
+        dom.guideText.textContent = 'Waiting for opponent... 👀';
+      } else if (isDrawing) {
+        const pct = Math.max(0, Math.round(stamina * 100));
+        dom.aimGuidePill.classList.remove('hidden');
+        dom.guideText.textContent = stamina < 0.35 ? '⚠️ Hand Fatiguing! Release now!' : `Aiming... Stamina: ${pct}%`;
+      } else {
+        dom.aimGuidePill.classList.remove('hidden');
+        dom.guideText.textContent = `Arrow ${3 - gameState.arrowsLeftInTurn} of 2 • Hold & drag to aim`;
+      }
+    }
+
+    function showScorePopup(scoreLabel, scoreVal) {
+      dom.scoreBannerText.textContent = scoreLabel;
+      dom.scoreBannerSub.textContent = scoreVal === 10 ? 'EXQUISITE MARKSMANSHIP' : scoreVal >= 8 ? 'GREAT SHOT' : scoreVal > 0 ? 'ON TARGET' : 'OFF TARGET';
+      dom.scorePopup.classList.add('show');
+      setTimeout(() => {
+        dom.scorePopup.classList.remove('show');
+      }, 1600);
+    }
+
+    function showGameOverModal(winnerId, p1, p2) {
+      const myId = GameBridge.state.myUserId;
+      if (winnerId === 'draw') {
+        dom.modalIcon.textContent = '🤝';
+        dom.modalTitle.textContent = 'Match Drawn!';
+        dom.modalSubtitle.textContent = 'Both archers tied with extraordinary precision!';
+      } else if (winnerId === myId) {
+        dom.modalIcon.textContent = '🏆';
+        dom.modalTitle.textContent = 'Victory!';
+        dom.modalSubtitle.textContent = 'Outstanding championship shooting!';
+      } else {
+        dom.modalIcon.textContent = '🥈';
+        dom.modalTitle.textContent = 'Match Finished';
+        dom.modalSubtitle.textContent = 'Well played match!';
+      }
+
+      // Breakdown by rounds
+      const p1Scores = gameState.scores[p1] || [];
+      const p2Scores = gameState.scores[p2] || [];
+
+      const r1p1 = (p1Scores[0] || 0) + (p1Scores[1] || 0);
+      const r1p2 = (p2Scores[0] || 0) + (p2Scores[1] || 0);
+      const r2p1 = (p1Scores[2] || 0) + (p1Scores[3] || 0);
+      const r2p2 = (p2Scores[2] || 0) + (p2Scores[3] || 0);
+      const r3p1 = (p1Scores[4] || 0) + (p1Scores[5] || 0);
+      const r3p2 = (p2Scores[4] || 0) + (p2Scores[5] || 0);
+
+      dom.r1Score.textContent = `${r1p1} - ${r1p2}`;
+      dom.r2Score.textContent = `${r2p1} - ${r2p2}`;
+      dom.r3Score.textContent = `${r3p1} - ${r3p2}`;
+      dom.finalScore.textContent = `${gameState.totalScores[p1]} - ${gameState.totalScores[p2]}`;
+
+      dom.gameOverModal.classList.add('visible');
+    }
+
+    /**
+     * Input & Touch Handlers
+     */
+    function setupInputListeners() {
+      const getPos = (e) => {
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX, y: clientY };
+      };
+
+      const onStart = (e) => {
+        if (GameBridge.isLocked || !gameState.isMyTurn || isBotThinking || flyingArrow || gameState.isReplaying) return;
+        if (e.target.closest('#muteBtn') || e.target.closest('#loupeContainer') || e.target.closest('.modal-card')) return;
+
+        const pos = getPos(e);
+        isDrawing = true;
+        drawStartTime = performance.now();
+        stamina = 1.0;
+        touchStartPos = pos;
+        initialAim = { ...aimOffset };
+
+        camera.targetZoom = 1.28;
+        SoundFX.playBowDraw();
+        updateGuidePill();
+      };
+
+      const onMove = (e) => {
+        if (!isDrawing) return;
+        const pos = getPos(e);
+        const dx = pos.x - touchStartPos.x;
+        const dy = pos.y - touchStartPos.y;
+
+        // Sensible sensitivity mapping
+        const sensitivity = 0.85;
+        aimOffset.x = initialAim.x + dx * sensitivity;
+        aimOffset.y = initialAim.y + dy * sensitivity;
+
+        // Clamp aim within reasonable range
+        const maxAim = width * 0.45;
+        aimOffset.x = Math.max(-maxAim, Math.min(maxAim, aimOffset.x));
+        aimOffset.y = Math.max(-maxAim * 0.7, Math.min(maxAim * 0.7, aimOffset.y));
+      };
+
+      const onEnd = (e) => {
+        if (!isDrawing) return;
+        isDrawing = false;
+        camera.targetZoom = 1.0;
+
+        // Shoot the arrow
+        executeShot(aimOffset, stamina);
+      };
+
+      window.addEventListener('mousedown', onStart);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onEnd);
+
+      window.addEventListener('touchstart', onStart, { passive: false });
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onEnd, { passive: false });
+      window.addEventListener('touchcancel', onEnd, { passive: false });
+    }
+
+    /**
+     * Arrow Ballistics & Firing
+     */
+    function executeShot(aim, currentStamina, isReplayShot = false, predefinedResult = null, isBotShot = false) {
+      if (flyingArrow) return;
+
+      SoundFX.playBowRelease();
+
+      // Calculate Target Metric Properties
+      const targetScreen = getTargetScreenMetrics();
+      const dist = gameState.targetDistance;
+
+      let hitTargetX, hitTargetY, scoreData;
+
+      if (predefinedResult) {
+        // Replaying exact shot from opponent
+        hitTargetX = predefinedResult.hitX;
+        hitTargetY = predefinedResult.hitY;
+        scoreData = {
+          score: predefinedResult.score,
+          ring: predefinedResult.ring,
+          label: predefinedResult.label,
+          color: predefinedResult.color
+        };
+      } else {
+        // Calculate physics:
+        // 1. Lissajous Breathing Sway + Tremor (human bow draw only; Bot uses its own Gaussian scatter)
+        let swayX = 0;
+        let swayY = 0;
+        if (!isBotShot) {
+          const t = (performance.now() - drawStartTime) / 1000;
+          const baseAmp = 12 * (dist / 30);
+          swayX = Math.sin(t * 2.1) * baseAmp;
+          swayY = Math.sin(t * 4.2) * (baseAmp * 0.65);
+
+          if (currentStamina < 0.35) {
+            const tremorIntensity = (1.0 - currentStamina / 0.35) * 18 * (dist / 30);
+            swayX += (Math.random() - 0.5) * tremorIntensity;
+            swayY += (Math.random() - 0.5) * tremorIntensity;
+          }
+        }
+
+        // 2. Wind Drift (wind drift grows with distance)
+        // Wind speed in mph, angle [-1.0, 1.0]
+        const windFactor = (gameState.windSpeed * gameState.windAngle);
+        const windDriftX = windFactor * (dist / 30) * 16.5;
+        const windDriftY = (gameState.windVy || 0) * (dist / 30) * 12.0;
+
+        // 3. Gravity Drop (distance drop compensation)
+        // At 30m: baseline drop = 28px
+        // At 50m: drop = 28 * (50/30)^1.55 = ~62px
+        // At 70m: drop = 28 * (70/30)^1.55 = ~104px
+        const gravityDropY = 28 * Math.pow(dist / 30, 1.55);
+
+        // Player's final impact point relative to target center
+        const finalRelX = aim.x + swayX + windDriftX;
+        const finalRelY = aim.y + swayY + windDriftY + gravityDropY;
+
+        hitTargetX = targetScreen.cx + finalRelX;
+        hitTargetY = targetScreen.cy + finalRelY;
+
+        // Radial distance from target center in target radius ratio
+        const distFromCenter = Math.hypot(hitTargetX - targetScreen.cx, hitTargetY - targetScreen.cy);
+        const radiusRatio = distFromCenter / targetScreen.radius;
+
+        // Determine Ring & Score
+        scoreData = calculateScoreFromRatio(radiusRatio);
+      }
+
+      // Start 3D Arrow Flight
+      const duration = 0.72 + (dist / 30) * 0.16; // 0.72s at 30m, 1.0s at 70m
+      flyingArrow = {
+        startTime: performance.now(),
+        duration,
+        progress: 0,
+        startX: width * 0.5,
+        startY: height * 0.92,
+        endX: hitTargetX,
+        endY: hitTargetY,
+        score: scoreData.score,
+        label: scoreData.label,
+        color: scoreData.color,
+        ring: scoreData.ring,
+        isReplay: isReplayShot,
+        isBot: isBotShot,
+        aim: { ...aim },
+      };
+
+      // Reset aiming offset for next shot
+      aimOffset = { x: 0, y: 0 };
+      isDrawing = false;
+      updateGuidePill();
+    }
+
+    function calculateScoreFromRatio(ratio) {
+      for (const ring of RING_RADII_FRACTIONS) {
+        if (ratio <= ring.maxR) {
+          return {
+            score: ring.score,
+            ring: ring.ring,
+            label: ring.label,
+            color: ring.color,
+          };
+        }
+      }
+      return { score: 0, ring: 'MISS', label: 'MISS 💨', color: '#64748b' };
+    }
+
+    /**
+     * Finish Arrow Impact & State Updates
+     */
+    function onArrowLanded(shot) {
+      SoundFX.playArrowHit(shot.score);
+
+      // Target wiggle & particle burst
+      targetStandWiggle = 7.5;
+      camera.shake = 5.0;
+
+      // Golden sparks for 9-10 bullseye
+      if (shot.score >= 9) {
+        for (let i = 0; i < 28; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 2 + Math.random() * 6;
+          sparkParticles.push({
+            x: shot.endX,
+            y: shot.endY,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 2.5,
+            life: 1.0,
+            color: shot.score === 10 ? '#facc15' : '#fbbf24',
+            size: 2.5 + Math.random() * 2.5,
+          });
+        }
+      }
+
+      showScorePopup(shot.label, shot.score);
+
+      // Pin arrow to target
+      const targetScreen = getTargetScreenMetrics();
+      const relX = (shot.endX - targetScreen.cx) / targetScreen.radius;
+      const relY = (shot.endY - targetScreen.cy) / targetScreen.radius;
+
+      const pinnedArrowData = {
+        relX,
+        relY,
+        score: shot.score,
+        color: shot.color,
+        shooterId: gameState.currentShooterId,
+      };
+
+      gameState.pinnedArrows.push(pinnedArrowData);
+      gameState.lastLandedShot = pinnedArrowData;
+
+      // Update Loupe Close-up
+      renderLoupe();
+
+      // If replaying opponent move, don't update local turn logic here
+      if (shot.isReplay) return;
+
+      // Record shot into current turn
+      gameState.shotsInCurrentTurn.push({
+        score: shot.score,
+        ring: shot.ring,
+        label: shot.label,
+        color: shot.color,
+        hitX: shot.endX,
+        hitY: shot.endY,
+        relX,
+        relY,
+      });
+
+      gameState.arrowsLeftInTurn--;
+      updateHUD();
+
+      // Bot turn progression & final commit are orchestrated sequentially by runBotTurn()
+      if (shot.isBot) return;
+
+      if (gameState.arrowsLeftInTurn > 0) {
+        // Prevent redundant local replay of this partial shot
+        GameBridge.lastReplayedTurn = GameBridge.state.turnNumber + 1;
+
+        // Intermediate commit: saves Arrow 1 state if modal is closed and reopened
+        GameBridge.commitTurn({
+          lastMove: {
+            shooterId: gameState.currentShooterId,
+            round: gameState.round,
+            shots: [shot],
+            partialTurn: true,
+          },
+          currentState: {
+            round: gameState.round,
+            maxRounds: MAX_ROUNDS,
+            targetDistance: gameState.targetDistance,
+            windSpeed: gameState.windSpeed,
+            windAngle: gameState.windAngle,
+            scores: { ...gameState.scores },
+            totalScores: { ...gameState.totalScores },
+            pinnedArrows: [...gameState.pinnedArrows],
+            arrowsLeftInTurn: 1,
+            shotsInCurrentTurn: [...gameState.shotsInCurrentTurn],
+          },
+          nextTurnUserId: gameState.currentShooterId,
+          status: 'active',
+          winnerId: null,
+          canvas,
+        });
+
+        // Ensure shooter can immediately aim Arrow 2 of 2
+        GameBridge.isLocked = false;
+        gameState.isMyTurn = true;
+
+        // Prepare Arrow 2: slightly shift wind for realism
+        setTimeout(() => {
+          gameState.windSpeed = Math.max(0.8, +(gameState.windSpeed + (Math.random() - 0.5) * 0.8).toFixed(1));
+          updateHUD();
+          GameBridge.showToast('Aim Arrow 2 of 2! 🏹', '', 1800);
+        }, 1200);
+      } else {
+        // Turn Complete! 2 arrows shot
+        setTimeout(() => {
+          finalizeAndCommitTurn();
+        }, 1400);
+      }
+    }
+
+    /**
+     * Finalize and Commit Turn through GameBridge
+     */
+    function finalizeAndCommitTurn() {
+      const { p1, p2 } = getDistinctPlayers(GameBridge.state);
+      const shooterId = gameState.currentShooterId;
+      const nextShooterId = shooterId === p1 ? p2 : p1;
+
+      // Add scores to current shooter
+      const turnScoreSum = gameState.shotsInCurrentTurn.reduce((acc, s) => acc + s.score, 0);
+      if (!Array.isArray(gameState.scores[shooterId])) {
+        gameState.scores[shooterId] = [];
+      }
+      gameState.scores[shooterId].push(...gameState.shotsInCurrentTurn.map(s => s.score));
+      gameState.totalScores[shooterId] = (gameState.totalScores[shooterId] || 0) + turnScoreSum;
+
+      // Check round advancement:
+      // Turn finishes: if shooter was player 2, Round completes!
+      let nextRound = gameState.round;
+      let isMatchFinished = false;
+      let winnerId = null;
+
+      if (shooterId === p2) {
+        if (gameState.round >= MAX_ROUNDS) {
+          isMatchFinished = true;
+          if (gameState.totalScores[p1] > gameState.totalScores[p2]) {
+            winnerId = p1;
+          } else if (gameState.totalScores[p2] > gameState.totalScores[p1]) {
+            winnerId = p2;
+          } else {
+            winnerId = 'draw';
+          }
+        } else {
+          nextRound = gameState.round + 1;
+        }
+      }
+
+      // Wind for next turn
+      const baseWindForRound = nextRound === 1 ? 2.5 : nextRound === 2 ? 4.5 : 6.5;
+      const nextWindSpeed = parseFloat((baseWindForRound + (Math.random() - 0.5) * 3.0).toFixed(1));
+      const nextWindAngle = (Math.random() - 0.5) * 1.8;
+
+      const currentState = {
+        round: nextRound,
+        maxRounds: MAX_ROUNDS,
+        targetDistance: ROUND_DISTANCES[nextRound - 1],
+        windSpeed: nextWindSpeed,
+        windAngle: nextWindAngle,
+        scores: { ...gameState.scores },
+        totalScores: { ...gameState.totalScores },
+        pinnedArrows: nextRound !== gameState.round ? [] : [...gameState.pinnedArrows],
+        arrowsLeftInTurn: 2,
+        shotsInCurrentTurn: [],
+      };
+
+      const lastMove = {
+        shooterId,
+        round: gameState.round,
+        shots: [...gameState.shotsInCurrentTurn],
+      };
+
+      // Reset turn local tracking
+      gameState.arrowsLeftInTurn = 2;
+      gameState.shotsInCurrentTurn = [];
+
+      // Prevent redundant double-replay of our own turn
+      GameBridge.lastReplayedTurn = GameBridge.state.turnNumber + 1;
+
+      // Commit through GameBridge
+      GameBridge.commitTurn({
+        lastMove,
+        currentState,
+        nextTurnUserId: nextShooterId,
+        status: isMatchFinished ? 'completed' : 'active',
+        winnerId,
+        canvas,
+      });
+
+      if (isMatchFinished) {
+        showGameOverModal(winnerId, p1, p2);
+      }
+    }
+
+    /**
+     * Bot AI (4 Difficulty Tiers: rookie, amateur, pro, master)
+     */
+    const BOT_PROFILES = {
+      rookie:  { windComp: 0.90, dropComp: 0.92, sigmaRatio: 0.30 }, // ~avg 6-7 pts/arrow
+      amateur: { windComp: 0.95, dropComp: 0.97, sigmaRatio: 0.20 }, // ~avg 7.5-8.5 pts/arrow
+      pro:     { windComp: 0.985, dropComp: 0.99, sigmaRatio: 0.11 }, // ~avg 8.7-9.4 pts/arrow
+      master:  { windComp: 0.996, dropComp: 1.00, sigmaRatio: 0.06 }, // ~avg 9.4-10 pts/arrow
+    };
+
+    function gaussianRandom() {
+      let u = 0;
+      let v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function computeBotAim(difficulty) {
+      const dist = gameState.targetDistance || 30;
+      const targetScreen = getTargetScreenMetrics();
+      const radius = Math.max(24, targetScreen.radius || 60);
+
+      const windFactor = gameState.windSpeed * gameState.windAngle;
+      const windDriftX = windFactor * (dist / 30) * 16.5;
+      const windDriftY = (gameState.windVy || 0) * (dist / 30) * 12.0;
+      const gravityDropY = 28 * Math.pow(dist / 30, 1.55);
+
+      const profile = BOT_PROFILES[difficulty] || BOT_PROFILES.rookie;
+      const scatterPx = profile.sigmaRatio * radius;
+
+      return {
+        x: -windDriftX * profile.windComp + gaussianRandom() * scatterPx,
+        y: -windDriftY * profile.windComp - gravityDropY * profile.dropComp + gaussianRandom() * scatterPx,
+      };
+    }
+
+    function delay(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    function waitForArrowLand() {
+      return new Promise((resolve) => {
+        const start = performance.now();
+        const checkDone = setInterval(() => {
+          if (!flyingArrow) {
+            clearInterval(checkDone);
+            resolve();
+          } else if (performance.now() - start > 5000) {
+            clearInterval(checkDone);
+            const completedShot = { ...flyingArrow };
+            flyingArrow = null;
+            camera.targetZoom = 1.0;
+            onArrowLanded(completedShot);
+            resolve();
+          }
+        }, 40);
+      });
+    }
+
+    async function runBotTurn(currentState, bridgeState) {
+      const meta = bridgeState || GameBridge.state;
+      const { p2 } = getDistinctPlayers(meta);
+      if (isBotThinking) return;
+      if (!meta.isBotMatch || meta.status !== 'active' || meta.turnUserId !== p2) return;
+
+      isBotThinking = true;
+      GameBridge.isLocked = true;
+      gameState.isMyTurn = false;
+      updateGuidePill();
+
+      try {
+        await delay(650);
+
+        // Wait if a replay or prior flight is still winding down
+        while (gameState.isReplaying || flyingArrow) {
+          await delay(80);
+        }
+
+        if (!GameBridge.state.isBotMatch || GameBridge.state.status !== 'active' || GameBridge.state.turnUserId !== p2) {
+          return;
+        }
+
+        const difficulty = GameBridge.state.botDifficulty || GameBridge.state.currentState?.botDifficulty || 'rookie';
+        const shotsNeeded = Math.max(1, gameState.arrowsLeftInTurn || ARROWS_PER_TURN);
+
+        for (let i = 0; i < shotsNeeded; i++) {
+          if (i > 0) {
+            await delay(900);
+            if (!GameBridge.state.isBotMatch || GameBridge.state.status !== 'active' || GameBridge.state.turnUserId !== p2) {
+              return;
+            }
+            // Prepare Arrow 2: slightly shift wind for realism (matching human Arrow 2)
+            gameState.windSpeed = Math.max(0.8, +(gameState.windSpeed + (Math.random() - 0.5) * 0.8).toFixed(1));
+            updateHUD();
+          }
+
+          const aim = computeBotAim(difficulty);
+          executeShot(aim, 1.0, false, null, true);
+          await waitForArrowLand();
+        }
+
+        await delay(1000);
+        if (!GameBridge.state.isBotMatch || GameBridge.state.status !== 'active' || GameBridge.state.turnUserId !== p2) {
+          return;
+        }
+
+        // Release bot lock before committing so syncFromBridgeState unlocks P1 cleanly
+        isBotThinking = false;
+        finalizeAndCommitTurn();
+      } finally {
+        isBotThinking = false;
+      }
+    }
+
+    /**
+     * Replay Opponent's Move Sequentially
+     */
+    async function replayOpponentShots(lastMove, currentState, previousState = null) {
+      if (!lastMove || !Array.isArray(lastMove.shots) || lastMove.shots.length === 0) return;
+
+      const prev = previousState || GameBridge.state.previousState;
+      const { p1 } = getDistinctPlayers(GameBridge.state);
+      const shooterProfile = GameBridge.state.playerProfiles?.find((p) => p.id === lastMove.shooterId);
+      const shooterLabel = shooterProfile?.displayName || (lastMove.shooterId === p1 ? 'Player 1' : 'Opponent');
+
+      flyingArrow = null;
+      isDrawing = false;
+      camera.targetZoom = 1.0;
+      dom.gameOverModal.classList.remove('visible');
+
+      gameState.isReplaying = true;
+      gameState.currentShooterId = lastMove.shooterId;
+      if (lastMove.round) {
+        gameState.round = lastMove.round;
+        gameState.targetDistance = ROUND_DISTANCES[gameState.round - 1] || 30;
+      } else if (prev?.round) {
+        gameState.round = prev.round;
+        gameState.targetDistance = ROUND_DISTANCES[gameState.round - 1] || 30;
+      }
+      if (prev) {
+        if (prev.windSpeed !== undefined) gameState.windSpeed = prev.windSpeed;
+        if (prev.windAngle !== undefined) gameState.windAngle = prev.windAngle;
+      }
+      gameState.arrowsLeftInTurn = lastMove.shots.length;
+      gameState.pinnedArrows = Array.isArray(prev?.pinnedArrows) ? [...prev.pinnedArrows] : [];
+      gameState.lastLandedShot = gameState.pinnedArrows[gameState.pinnedArrows.length - 1] || null;
+      updateHUD();
+      renderLoupe();
+
+      try {
+        for (let i = 0; i < lastMove.shots.length; i++) {
+          const shot = lastMove.shots[i];
+          GameBridge.showToast(`${shooterLabel} Shot ${i + 1} of ${lastMove.shots.length}... 🏹`, '', 1600);
+
+          const targetMetrics = getTargetScreenMetrics();
+          const preparedShot =
+            typeof shot.relX === 'number' && typeof shot.relY === 'number'
+              ? {
+                  ...shot,
+                  hitX: targetMetrics.cx + shot.relX * targetMetrics.radius,
+                  hitY: targetMetrics.cy + shot.relY * targetMetrics.radius,
+                }
+              : shot;
+
+          // Animate shot
+          executeShot({ x: 0, y: 0 }, 1.0, true, preparedShot);
+
+          // Wait for arrow flight and popup
+          await waitForArrowLand();
+          gameState.arrowsLeftInTurn = Math.max(0, lastMove.shots.length - (i + 1));
+          updateHUD();
+          await delay(800);
+        }
+      } finally {
+        justFinishedReplay = true;
+        gameState.isReplaying = false;
+        syncFromBridgeState(GameBridge.state, GameBridge.state.currentState);
+      }
+    }
+
+    /**
+     * Metric Calculations for 3D Target Placement
+     */
+    function getTargetScreenMetrics() {
+      // Horizon is at height * 0.44
+      const horizonY = height * 0.44;
+      const targetCenterY = horizonY + height * 0.08;
+      const targetCenterX = width * 0.5;
+
+      // Base target radius scales inversely with distance:
+      // At 30m: radius = height * 0.17
+      // At 50m: radius = height * 0.115
+      // At 70m: radius = height * 0.082
+      const dist = gameState.targetDistance || 30;
+      const baseRadius = (height * 0.17) * (30 / dist);
+
+      return {
+        cx: targetCenterX,
+        cy: targetCenterY,
+        radius: baseRadius,
+        horizonY,
+      };
+    }
+
+    /**
+     * Main Render Loop
+     */
+    let lastFrameTime = performance.now();
+
+    function gameLoop(now) {
+      const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      updatePhysics(dt, now);
+      renderScene(now);
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function updatePhysics(dt, now) {
+      // Camera Zoom & Shake Interpolation
+      camera.zoom += (camera.targetZoom - camera.zoom) * Math.min(1.0, dt * 8);
+      if (camera.shake > 0) {
+        camera.shake = Math.max(0, camera.shake - dt * 15);
+      }
+      if (targetStandWiggle > 0) {
+        targetStandWiggle = Math.max(0, targetStandWiggle - dt * 8);
+      }
+
+      // Stamina Depletion during Aiming
+      if (isDrawing) {
+        const elapsed = (now - drawStartTime) / 1000;
+        stamina = Math.max(0, 1.0 - elapsed / STAMINA_DURATION);
+        updateGuidePill();
+
+        // If stamina completely runs out, finger slips!
+        if (stamina <= 0) {
+          isDrawing = false;
+          executeShot(aimOffset, 0);
+        }
+      }
+
+      // Flying Arrow 3D Trajectory
+      if (flyingArrow) {
+        const flightTime = (now - flyingArrow.startTime) / 1000;
+        flyingArrow.progress = Math.min(1.0, flightTime / flyingArrow.duration);
+
+        // Camera impact zoom as arrow approaches target
+        if (flyingArrow.progress > 0.65) {
+          const impactFactor = (flyingArrow.progress - 0.65) / 0.35;
+          camera.targetZoom = 1.0 + impactFactor * 0.65;
+        }
+
+        if (flyingArrow.progress >= 1.0) {
+          const completedShot = { ...flyingArrow };
+          flyingArrow = null;
+          camera.targetZoom = 1.0;
+          onArrowLanded(completedShot);
+        }
+      }
+
+      // Drifting clouds (frame-rate independent)
+      clouds.forEach((cloud) => {
+        cloud.x += cloud.speed * dt * 60 * (gameState.windAngle >= 0 ? 1 : -1) * (1 + gameState.windSpeed * 0.15);
+        if (cloud.x > width + cloud.w) cloud.x = -cloud.w;
+        if (cloud.x < -cloud.w) cloud.x = width + cloud.w;
+      });
+
+      // Sparks (frame-rate independent)
+      for (let i = sparkParticles.length - 1; i >= 0; i--) {
+        const p = sparkParticles[i];
+        p.x += p.vx * dt * 60;
+        p.y += p.vy * dt * 60;
+        p.vy += 15 * dt; // gravity
+        p.life -= dt * 1.8;
+        if (p.life <= 0) {
+          sparkParticles.splice(i, 1);
+        }
+      }
+    }
+
+    /**
+     * Render Scenic Environment & Target
+     */
+    function renderScene(now) {
+      ctx.save();
+
+      // Clear & DPR scaling
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(dpr, dpr);
+
+      // Camera pan/zoom & screen shake
+      const cx = width * 0.5;
+      const cy = height * 0.5;
+      const shakeX = (Math.random() - 0.5) * camera.shake * 2;
+      const shakeY = (Math.random() - 0.5) * camera.shake * 2;
+
+      ctx.translate(cx + shakeX, cy + shakeY);
+      ctx.scale(camera.zoom, camera.zoom);
+      ctx.translate(-cx, -cy);
+
+      const metrics = getTargetScreenMetrics();
+
+      // 1. Alpine Sky Gradient
+      drawSky(now, metrics.horizonY);
+
+      // 2. Distant Snow-Capped Mountains
+      drawMountains(metrics.horizonY);
+
+      // 3. Swaying Pine Forest Ridge
+      drawPineForest(now, metrics.horizonY);
+
+      // 4. Perspective Grass Range Field with Mowed Stripes & Lane Ropes
+      drawArcheryRange(metrics.horizonY, metrics);
+
+      // 5. Target Stand, Straw Boss & 10-Ring Face
+      drawTarget(now, metrics);
+
+      // 6. Wind Pennant Flag & Pole
+      drawWindFlag(now, metrics);
+
+      // 7. Flying Arrow in 3D Flight
+      if (flyingArrow) {
+        drawFlyingArrow(now, metrics);
+      }
+
+      // 8. Spark Particles
+      drawSparks();
+
+      // 9. First-Person Bow, Nocked Arrow & Aim Reticle (Foreground)
+      drawForegroundBowAndSight(now, metrics);
+
+      ctx.restore();
+    }
+
+    /**
+     * Layer 1: Sky Gradient & Drifting Clouds
+     */
+    function drawSky(now, horizonY) {
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      skyGrad.addColorStop(0.0, '#0284c7'); // Deep alpine azure
+      skyGrad.addColorStop(0.4, '#0ea5e9');
+      skyGrad.addColorStop(0.75, '#38bdf8');
+      skyGrad.addColorStop(0.92, '#bae6fd');
+      skyGrad.addColorStop(1.0, '#fef3c7'); // Warm horizon morning haze
+
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, horizonY);
+
+      // Draw volumetric clouds
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      clouds.forEach((cloud) => {
+        ctx.beginPath();
+        ctx.ellipse(cloud.x, cloud.y, cloud.w * 0.5, cloud.h * 0.45, 0, 0, Math.PI * 2);
+        ctx.ellipse(cloud.x - cloud.w * 0.22, cloud.y + 4, cloud.w * 0.32, cloud.h * 0.36, 0, 0, Math.PI * 2);
+        ctx.ellipse(cloud.x + cloud.w * 0.24, cloud.y + 2, cloud.w * 0.36, cloud.h * 0.38, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    /**
+     * Layer 2: Snow-Capped Mountain Ridges
+     */
+    function drawMountains(horizonY) {
+      // Distant Ridge (Hazy Indigo)
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(0, horizonY - 110);
+      ctx.lineTo(width * 0.2, horizonY - 150);
+      ctx.lineTo(width * 0.35, horizonY - 115);
+      ctx.lineTo(width * 0.52, horizonY - 170);
+      ctx.lineTo(width * 0.72, horizonY - 125);
+      ctx.lineTo(width * 0.88, horizonY - 160);
+      ctx.lineTo(width, horizonY - 120);
+      ctx.lineTo(width, horizonY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Snow caps on peaks
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      [
+        { x: width * 0.2, y: horizonY - 150, h: 32, w: 50 },
+        { x: width * 0.52, y: horizonY - 170, h: 42, w: 65 },
+        { x: width * 0.88, y: horizonY - 160, h: 36, w: 55 }
+      ].forEach((p) => {
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.w * 0.5, p.y + p.h);
+        ctx.lineTo(p.x + p.w * 0.5, p.y + p.h);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Midground Foothills
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(0, horizonY - 70);
+      ctx.quadraticCurveTo(width * 0.25, horizonY - 100, width * 0.45, horizonY - 65);
+      ctx.quadraticCurveTo(width * 0.75, horizonY - 95, width, horizonY - 60);
+      ctx.lineTo(width, horizonY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    /**
+     * Layer 3: Swaying Midground Pine Forest
+     */
+    function drawPineForest(now, horizonY) {
+      const timeSec = now / 1000;
+      const windSway = Math.sin(timeSec * 2.2) * (gameState.windSpeed * gameState.windAngle * 0.08);
+
+      treeOffsets.forEach((t) => {
+        const treeBaseX = t.xFrac * width;
+        const treeBaseY = horizonY;
+        const treeHeight = 44 * t.heightScale;
+        const treeWidth = 18 * t.heightScale;
+
+        // Tree Crown sways with wind
+        const tipX = treeBaseX + windSway * treeHeight;
+        const tipY = treeBaseY - treeHeight;
+
+        // Conifer foliage layers
+        ctx.fillStyle = `rgb(${20 + Math.floor(t.greenTint * 30)}, ${70 + Math.floor(t.greenTint * 60)}, 40)`;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(treeBaseX - treeWidth * 0.5, treeBaseY);
+        ctx.lineTo(treeBaseX + treeWidth * 0.5, treeBaseY);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+
+    /**
+     * Layer 4: Perspective Grass Range Field
+     */
+    function drawArcheryRange(horizonY, metrics) {
+      // Perspective Ground Fill
+      const groundGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+      groundGrad.addColorStop(0, '#15803d'); // Deep turf green
+      groundGrad.addColorStop(0.35, '#16a34a');
+      groundGrad.addColorStop(1.0, '#22c55e'); // Vibrant foreground grass
+
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, horizonY, width, height - horizonY);
+
+      // Alternating mowed stripes converging to target center
+      const numStripes = 14;
+      for (let i = 0; i < numStripes; i++) {
+        if (i % 2 === 0) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+          const x0 = (i / numStripes) * width;
+          const x1 = ((i + 1) / numStripes) * width;
+
+          ctx.beginPath();
+          ctx.moveTo(metrics.cx + (x0 - metrics.cx) * 0.08, horizonY);
+          ctx.lineTo(metrics.cx + (x1 - metrics.cx) * 0.08, horizonY);
+          ctx.lineTo(x1, height);
+          ctx.lineTo(x0, height);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // White lane guideline ropes converging to target
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      // Left lane rope
+      ctx.moveTo(metrics.cx - metrics.radius * 2.8, horizonY + 12);
+      ctx.lineTo(width * 0.08, height);
+      // Right lane rope
+      ctx.moveTo(metrics.cx + metrics.radius * 2.8, horizonY + 12);
+      ctx.lineTo(width * 0.92, height);
+      ctx.stroke();
+
+      // Distance Marker Signs (30m, 50m, 70m)
+      ROUND_DISTANCES.forEach((dist) => {
+        const distRatio = 30 / dist;
+        const signY = horizonY + (metrics.cy - horizonY) * distRatio * 1.25;
+        const signX = metrics.cx - metrics.radius * 2.6 * distRatio;
+        const signScale = distRatio;
+
+        if (signY < height - 60) {
+          // Wooden stake
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(signX - 1.5 * signScale, signY, 3 * signScale, 16 * signScale);
+
+          // Signboard
+          ctx.fillStyle = dist === gameState.targetDistance ? '#facc15' : '#e2e8f0';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1 * signScale;
+          const sw = 28 * signScale;
+          const sh = 14 * signScale;
+          ctx.fillRect(signX - sw * 0.5, signY - sh, sw, sh);
+          ctx.strokeRect(signX - sw * 0.5, signY - sh, sw, sh);
+
+          // Text
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `bold ${Math.max(7, Math.floor(9 * signScale))}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${dist}m`, signX, signY - sh * 0.5);
+        }
+      });
+    }
+
+    /**
+     * Layer 5: Target Stand & 10-Ring Target Face
+     */
+    function drawTarget(now, metrics) {
+      const wiggleOffset = Math.sin(now * 0.035) * targetStandWiggle;
+      const tcX = metrics.cx + wiggleOffset;
+      const tcY = metrics.cy;
+      const R = metrics.radius;
+
+      // 1. Cast ground shadow under target stand
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(tcX, tcY + R * 1.55, R * 1.2, R * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Wooden A-frame Tripod Stand Legs
+      ctx.strokeStyle = '#78350f'; // Dark oak wood
+      ctx.lineWidth = Math.max(2.5, R * 0.08);
+      ctx.lineCap = 'round';
+
+      // Left leg
+      ctx.beginPath();
+      ctx.moveTo(tcX - R * 0.3, tcY - R * 0.4);
+      ctx.lineTo(tcX - R * 0.95, tcY + R * 1.55);
+      ctx.stroke();
+
+      // Right leg
+      ctx.beginPath();
+      ctx.moveTo(tcX + R * 0.3, tcY - R * 0.4);
+      ctx.lineTo(tcX + R * 0.95, tcY + R * 1.55);
+      ctx.stroke();
+
+      // Back support leg
+      ctx.strokeStyle = '#451a03';
+      ctx.beginPath();
+      ctx.moveTo(tcX, tcY - R * 0.3);
+      ctx.lineTo(tcX + R * 0.25, tcY + R * 1.45);
+      ctx.stroke();
+
+      // Crossbar
+      ctx.strokeStyle = '#92400e';
+      ctx.beginPath();
+      ctx.moveTo(tcX - R * 0.75, tcY + R * 0.75);
+      ctx.lineTo(tcX + R * 0.75, tcY + R * 0.75);
+      ctx.stroke();
+
+      // 3. Round Straw Boss Backing with Depth Rim
+      // Shadow behind boss
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.arc(tcX + 4, tcY + 5, R * 1.08, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Straw outer woven rim
+      ctx.fillStyle = '#d97706'; // Golden straw
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 1.07, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 1.03, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4. Official World Archery 10-Ring Target Face
+      // Concentric rings from largest (Ring 1) to smallest (Ring 10 & Inner X)
+      // Rings 1 & 2: White
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rings 3 & 4: Black
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.7, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rings 5 & 6: Blue (Cerulean)
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rings 7 & 8: Red (Crimson)
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rings 9 & 10: Gold (Yellow)
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.1, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner X-Ring (radius 0.05) with '+' Center Crosshair
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(tcX, tcY, R * 0.05, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Crosshair lines
+      ctx.beginPath();
+      ctx.moveTo(tcX - R * 0.045, tcY);
+      ctx.lineTo(tcX + R * 0.045, tcY);
+      ctx.moveTo(tcX, tcY - R * 0.045);
+      ctx.lineTo(tcX, tcY + R * 0.045);
+      ctx.stroke();
+
+      // 5. Render previously pinned arrows into the target!
+      drawPinnedArrows(tcX, tcY, R);
+    }
+
+    /**
+     * Draw Pinned Arrows on Target Face
+     */
+    function drawPinnedArrows(tcX, tcY, R) {
+      gameState.pinnedArrows.forEach((arrow) => {
+        const x = tcX + arrow.relX * R;
+        const y = tcY + arrow.relY * R;
+
+        // Cast shadow of arrow shaft on target
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        ctx.beginPath();
+        ctx.ellipse(x + 3, y + 5, 2.5, 7, Math.PI / 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Projecting arrow nock & fletching feathers
+        // Shaft stub sticking outward towards camera
+        ctx.strokeStyle = '#1e293b'; // Carbon black
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 2, y - 8);
+        ctx.stroke();
+
+        // Fletching vanes (distinct color for P1 vs P2)
+        const isP1 = arrow.shooterId === (GameBridge.state.players?.[0] || 'player1');
+        ctx.fillStyle = isP1 ? '#38bdf8' : '#f43f5e';
+
+        ctx.beginPath();
+        ctx.arc(x + 2, y - 8, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Nock tip
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + 1, y - 10, 2, 2.5);
+      });
+    }
+
+    /**
+     * Layer 6: Animated Wind Pennant Flag & Pole
+     */
+    function drawWindFlag(now, metrics) {
+      const poleX = metrics.cx - metrics.radius * 2.2;
+      const poleBaseY = metrics.cy + metrics.radius * 1.5;
+      const poleHeight = metrics.radius * 3.0;
+      const poleTopY = poleBaseY - poleHeight;
+
+      // Pole
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(poleX, poleBaseY);
+      ctx.lineTo(poleX, poleTopY);
+      ctx.stroke();
+
+      // Pole cap ball
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(poleX, poleTopY, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Animated Pennant Flag
+      // Flag ripples with sine wave proportional to windSpeed & windAngle
+      const flagLength = Math.max(18, metrics.radius * 1.2 * (Math.abs(gameState.windSpeed) / 5));
+      const flagDirection = gameState.windAngle >= 0 ? 1 : -1;
+      const freq = 0.25;
+      const speed = now * 0.008 * Math.max(1.2, Math.abs(gameState.windSpeed));
+
+      ctx.fillStyle = '#ea580c'; // High-visibility bright orange wind pennant
+      ctx.beginPath();
+      ctx.moveTo(poleX, poleTopY + 2);
+
+      // Top edge wave
+      for (let s = 0; s <= flagLength; s += 4) {
+        const wave = Math.sin(s * freq - speed) * (3.5 + s * 0.08);
+        ctx.lineTo(poleX + s * flagDirection, poleTopY + 2 + wave);
+      }
+
+      // Flag tip
+      const tipX = poleX + flagLength * flagDirection;
+      const tipY = poleTopY + 8 + Math.sin(flagLength * freq - speed) * 4;
+      ctx.lineTo(tipX, tipY);
+
+      // Bottom edge returning to pole
+      ctx.lineTo(poleX, poleTopY + 16);
+      ctx.closePath();
+      ctx.fill();
+
+      // White stripe inside flag
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(poleX + flagLength * 0.35 * flagDirection, poleTopY + 5);
+      ctx.lineTo(poleX + flagLength * 0.35 * flagDirection, poleTopY + 13);
+      ctx.stroke();
+    }
+
+    /**
+     * Layer 7: Flying Arrow with 3D Perspective Foreshortening
+     */
+    function drawFlyingArrow(now, metrics) {
+      const a = flyingArrow;
+      const p = a.progress;
+
+      // Parabolic flight trajectory
+      // Lerp between launch and impact
+      const curX = a.startX + (a.endX - a.startX) * p;
+      const curY = a.startY + (a.endY - a.startY) * p - Math.sin(p * Math.PI) * 45; // arc rise
+
+      // 3D Perspective Scaling: shrinks from 1.0 (bow) down to 0.18 (target distance)
+      const scale = 1.0 - p * 0.78;
+
+      // Arrow Shaft Length & Angle
+      const nextP = Math.min(1.0, p + 0.04);
+      const nextX = a.startX + (a.endX - a.startX) * nextP;
+      const nextY = a.startY + (a.endY - a.startY) * nextP - Math.sin(nextP * Math.PI) * 45;
+      const angle = Math.atan2(nextY - curY, nextX - curX);
+
+      // Motion Trail
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(curX - Math.cos(angle) * 35 * scale, curY - Math.sin(angle) * 35 * scale);
+      ctx.lineTo(curX, curY);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(curX, curY);
+      ctx.rotate(angle);
+
+      // Arrow Shaft (Carbon Fiber)
+      const shaftLen = 50 * scale;
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 3 * scale;
+      ctx.beginPath();
+      ctx.moveTo(-shaftLen, 0);
+      ctx.lineTo(0, 0);
+      ctx.stroke();
+
+      // Steel Tip
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.moveTo(0, -2 * scale);
+      ctx.lineTo(6 * scale, 0);
+      ctx.lineTo(0, 2 * scale);
+      ctx.closePath();
+      ctx.fill();
+
+      // Spinning 3-vane fletching feathers
+      const spin = now * 0.035;
+      const { p1 } = getDistinctPlayers(GameBridge.state);
+      const isP1Arrow = !a.isBot && (!a.isReplay || gameState.currentShooterId === p1);
+      const vaneColor = isP1Arrow ? '#38bdf8' : '#f43f5e';
+      ctx.fillStyle = vaneColor;
+
+      // Top Vane
+      ctx.beginPath();
+      ctx.moveTo(-shaftLen, 0);
+      ctx.lineTo(-shaftLen - 12 * scale, -5 * scale * Math.abs(Math.cos(spin)));
+      ctx.lineTo(-shaftLen + 4 * scale, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bottom Vane
+      ctx.beginPath();
+      ctx.moveTo(-shaftLen, 0);
+      ctx.lineTo(-shaftLen - 12 * scale, 5 * scale * Math.abs(Math.sin(spin)));
+      ctx.lineTo(-shaftLen + 4 * scale, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Nock
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-shaftLen - 2 * scale, -1.5 * scale, 3 * scale, 3 * scale);
+
+      ctx.restore();
+    }
+
+    /**
+     * Spark Particles
+     */
+    function drawSparks() {
+      sparkParticles.forEach((p) => {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.life;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+      });
+    }
+
+    /**
+     * Layer 9: First-Person Recurve Bow, Arrow & Aim Sight Reticle
+     */
+    function drawForegroundBowAndSight(now, metrics) {
+      // Don't render foreground bow when replaying opponent move
+      if (gameState.isReplaying) return;
+
+      const bowCenterScreenX = width * 0.5;
+      const bowBaseY = height * 0.95;
+
+      // Breathing Sway & Aim Position
+      const t = (now - drawStartTime) / 1000;
+      const baseAmp = 12 * (gameState.targetDistance / 30);
+      let swayX = 0;
+      let swayY = 0;
+
+      if (isDrawing) {
+        swayX = Math.sin(t * 2.1) * baseAmp;
+        swayY = Math.sin(t * 4.2) * (baseAmp * 0.65);
+
+        // Hand fatigue tremor
+        if (stamina < 0.35) {
+          const tremor = (1.0 - stamina / 0.35) * 16 * (gameState.targetDistance / 30);
+          swayX += (Math.random() - 0.5) * tremor;
+          swayY += (Math.random() - 0.5) * tremor;
+        }
+      }
+
+      // Sight Reticle Center
+      const sightX = metrics.cx + aimOffset.x + swayX;
+      const sightY = metrics.cy + aimOffset.y + swayY;
+
+      // 1. Draw Pinhole Sight Reticle when player is drawing bow
+      if (isDrawing) {
+        drawAimingSight(sightX, sightY, stamina);
+      }
+
+      // 2. Draw Sleek First-Person Recurve Bow in Lower Screen
+      drawFirstPersonBow(bowCenterScreenX, bowBaseY, isDrawing, now);
+    }
+
+    /**
+     * Precision Pinhole Sight Reticle with Stamina Ring & Crosshair
+     */
+    function drawAimingSight(sx, sy, currentStamina) {
+      const sightRadius = 24;
+
+      // Outer Stamina Ring Gauge (depleting arc)
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+
+      // Ring track background
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sightRadius + 5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Active Stamina Arc
+      const startAngle = -Math.PI / 2;
+      const endAngle = startAngle + currentStamina * Math.PI * 2;
+
+      let staminaColor = '#10b981'; // Emerald
+      if (currentStamina < 0.35) {
+        staminaColor = '#ef4444'; // Flashing Crimson
+      } else if (currentStamina < 0.65) {
+        staminaColor = '#f59e0b'; // Amber
+      }
+
+      ctx.strokeStyle = staminaColor;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sightRadius + 5, startAngle, endAngle);
+      ctx.stroke();
+
+      // Metallic Outer Reticle Ring
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sightRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 4 Precision Crosshair Ticks
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.beginPath();
+      // Top
+      ctx.moveTo(sx, sy - sightRadius);
+      ctx.lineTo(sx, sy - sightRadius + 6);
+      // Bottom
+      ctx.moveTo(sx, sy + sightRadius);
+      ctx.lineTo(sx, sy + sightRadius - 6);
+      // Left
+      ctx.moveTo(sx - sightRadius, sy);
+      ctx.lineTo(sx - sightRadius + 6, sy);
+      // Right
+      ctx.moveTo(sx + sightRadius, sy);
+      ctx.lineTo(sx + sightRadius - 6, sy);
+      ctx.stroke();
+
+      // Center High-Visibility Fiber-Optic Aim Pin
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fluorescent inner dot
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    /**
+     * First-Person Recurve Bow & Arrow in Foreground
+     */
+    function drawFirstPersonBow(bx, by, drawing, now) {
+      ctx.save();
+
+      // Position shifts slightly when drawing
+      const drawPull = drawing ? 26 : 0;
+      const riserY = by + 65 - drawPull;
+      const limbWidth = width * 0.46;
+
+      // 1. Recurve Limbs (Upper & Lower composite carbon curve)
+      ctx.strokeStyle = '#0f172a'; // Carbon fiber dark
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+
+      // Left Limb
+      ctx.beginPath();
+      ctx.moveTo(bx - 35, riserY);
+      ctx.quadraticCurveTo(bx - limbWidth * 0.7, riserY - 60 + drawPull * 0.5, bx - limbWidth, riserY - 140 + drawPull * 0.7);
+      ctx.stroke();
+
+      // Right Limb
+      ctx.beginPath();
+      ctx.moveTo(bx + 35, riserY);
+      ctx.quadraticCurveTo(bx + limbWidth * 0.7, riserY - 60 + drawPull * 0.5, bx + limbWidth, riserY - 140 + drawPull * 0.7);
+      ctx.stroke();
+
+      // Accent color strips on limbs (metallic cyan)
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(bx - 40, riserY);
+      ctx.quadraticCurveTo(bx - limbWidth * 0.7, riserY - 60 + drawPull * 0.5, bx - limbWidth + 10, riserY - 130 + drawPull * 0.7);
+      ctx.moveTo(bx + 40, riserY);
+      ctx.quadraticCurveTo(bx + limbWidth * 0.7, riserY - 60 + drawPull * 0.5, bx + limbWidth - 10, riserY - 130 + drawPull * 0.7);
+      ctx.stroke();
+
+      // 2. Ergonomic Riser Handle Grip
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(bx - 20, riserY - 25, 40, 50, 10);
+      ctx.fill();
+
+      // Leather grip wrap
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 4;
+      for (let g = -15; g <= 15; g += 8) {
+        ctx.beginPath();
+        ctx.moveTo(bx - 16, riserY + g);
+        ctx.lineTo(bx + 16, riserY + g + 4);
+        ctx.stroke();
+      }
+
+      // 3. Bowstring & Nock
+      // String endpoints at limb tips
+      const leftTipX = bx - limbWidth;
+      const leftTipY = riserY - 140 + drawPull * 0.7;
+      const rightTipX = bx + limbWidth;
+      const rightTipY = riserY - 140 + drawPull * 0.7;
+
+      // Nocking point on string pulls back towards bottom screen
+      const nockX = bx;
+      const nockY = drawing ? riserY + 55 : riserY - 45;
+
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(leftTipX, leftTipY);
+      ctx.lineTo(nockX, nockY);
+      ctx.lineTo(rightTipX, rightTipY);
+      ctx.stroke();
+
+      // 4. Nocked Arrow Shaft
+      if (!flyingArrow) {
+        ctx.strokeStyle = '#334155'; // Shaft
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(nockX, nockY);
+        ctx.lineTo(bx, riserY - 170); // arrowhead extending into view
+        ctx.stroke();
+
+        // Shiny steel broadhead point
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(bx - 3, riserY - 170);
+        ctx.lineTo(bx + 3, riserY - 170);
+        ctx.lineTo(bx, riserY - 186);
+        ctx.closePath();
+        ctx.fill();
+
+        // Fletching near nock
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(nockX - 6, nockY - 16);
+        ctx.lineTo(nockX, nockY - 6);
+        ctx.lineTo(nockX + 6, nockY - 16);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * Bottom-Right Loupe Magnifier Canvas (Close-up of Target)
+     */
+    function renderLoupe() {
+      if (!loupeCtx) return;
+
+      const lw = loupeCanvas.width;
+      const lh = loupeCanvas.height;
+      const lcx = lw * 0.5;
+      const lcy = lh * 0.5;
+      const lRadius = lw * 0.46; // magnified target face fills circle
+
+      loupeCtx.clearRect(0, 0, lw, lh);
+
+      // Clip circular lens
+      loupeCtx.save();
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius, 0, Math.PI * 2);
+      loupeCtx.clip();
+
+      // 1. Straw backing
+      loupeCtx.fillStyle = '#b45309';
+      loupeCtx.fillRect(0, 0, lw, lh);
+
+      // 2. High-res concentric rings
+      // Rings 1 & 2: White
+      loupeCtx.fillStyle = '#f8fafc';
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95, 0, Math.PI * 2);
+      loupeCtx.fill();
+      loupeCtx.strokeStyle = '#cbd5e1';
+      loupeCtx.lineWidth = 2;
+      loupeCtx.stroke();
+
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.9, 0, Math.PI * 2);
+      loupeCtx.stroke();
+
+      // Rings 3 & 4: Black
+      loupeCtx.fillStyle = '#0f172a';
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.8, 0, Math.PI * 2);
+      loupeCtx.fill();
+      loupeCtx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.7, 0, Math.PI * 2);
+      loupeCtx.stroke();
+
+      // Rings 5 & 6: Blue
+      loupeCtx.fillStyle = '#0284c7';
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.6, 0, Math.PI * 2);
+      loupeCtx.fill();
+      loupeCtx.strokeStyle = '#0f172a';
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.5, 0, Math.PI * 2);
+      loupeCtx.stroke();
+
+      // Rings 7 & 8: Red
+      loupeCtx.fillStyle = '#dc2626';
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.4, 0, Math.PI * 2);
+      loupeCtx.fill();
+      loupeCtx.strokeStyle = '#0f172a';
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.3, 0, Math.PI * 2);
+      loupeCtx.stroke();
+
+      // Rings 9 & 10: Gold
+      loupeCtx.fillStyle = '#facc15';
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.2, 0, Math.PI * 2);
+      loupeCtx.fill();
+      loupeCtx.strokeStyle = '#0f172a';
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.1, 0, Math.PI * 2);
+      loupeCtx.stroke();
+
+      // Inner X-Ring & '+' Crosshair
+      loupeCtx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
+      loupeCtx.lineWidth = 1.5;
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius * 0.95 * 0.05, 0, Math.PI * 2);
+      loupeCtx.moveTo(lcx - 8, lcy);
+      loupeCtx.lineTo(lcx + 8, lcy);
+      loupeCtx.moveTo(lcx, lcy - 8);
+      loupeCtx.lineTo(lcx, lcy + 8);
+      loupeCtx.stroke();
+
+      // 3. Draw All Landed Arrows in Magnified Detail
+      gameState.pinnedArrows.forEach((arr) => {
+        const ax = lcx + arr.relX * (lRadius * 0.95);
+        const ay = lcy + arr.relY * (lRadius * 0.95);
+
+        // Arrow shadow
+        loupeCtx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        loupeCtx.beginPath();
+        loupeCtx.arc(ax + 2, ay + 2, 4, 0, Math.PI * 2);
+        loupeCtx.fill();
+
+        // Arrow point
+        loupeCtx.fillStyle = '#ffffff';
+        loupeCtx.beginPath();
+        loupeCtx.arc(ax, ay, 3.5, 0, Math.PI * 2);
+        loupeCtx.fill();
+
+        // Nock color dot
+        const isP1 = arr.shooterId === (GameBridge.state.players?.[0] || 'player1');
+        loupeCtx.fillStyle = isP1 ? '#38bdf8' : '#f43f5e';
+        loupeCtx.beginPath();
+        loupeCtx.arc(ax, ay, 2.2, 0, Math.PI * 2);
+        loupeCtx.fill();
+
+        // Highlight ring on the very last landed arrow
+        if (gameState.lastLandedShot && gameState.lastLandedShot.relX === arr.relX && gameState.lastLandedShot.relY === arr.relY) {
+          loupeCtx.strokeStyle = '#facc15';
+          loupeCtx.lineWidth = 2.5;
+          loupeCtx.beginPath();
+          loupeCtx.arc(ax, ay, 8, 0, Math.PI * 2);
+          loupeCtx.stroke();
+        }
+      });
+
+      // 4. Lens Glare Reflection
+      const glareGrad = loupeCtx.createLinearGradient(0, 0, lw, lh);
+      glareGrad.addColorStop(0, 'rgba(255, 255, 255, 0.35)');
+      glareGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.05)');
+      glareGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+
+      loupeCtx.fillStyle = glareGrad;
+      loupeCtx.beginPath();
+      loupeCtx.arc(lcx, lcy, lRadius, 0, Math.PI * 2);
+      loupeCtx.fill();
+
+      loupeCtx.restore();
+    }
+
+    // Start Everything when DOM is ready
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+  </script>
+</body>
+</html>

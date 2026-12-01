@@ -1,0 +1,2532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Mutual Unlock</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-center: #14161F;
+      --bg-edge: #09090B;
+      --surface-top: rgba(29, 31, 42, 0.88);
+      --surface-bottom: rgba(17, 18, 25, 0.94);
+      --surface-subtle: rgba(255, 255, 255, 0.035);
+      --hairline: rgba(255, 255, 255, 0.085);
+      --hairline-strong: rgba(255, 255, 255, 0.16);
+
+      --text-primary: #F4F4F5;
+      --text-secondary: #A1A1AA;
+      --text-muted: #71717A;
+
+      --emerald: #10B981;
+      --emerald-text: #34D399;
+      --emerald-soft: rgba(16, 185, 129, 0.13);
+      --emerald-border: rgba(16, 185, 129, 0.32);
+
+      --amber: #F59E0B;
+      --amber-text: #FBBF24;
+      --amber-soft: rgba(245, 158, 11, 0.13);
+      --amber-border: rgba(245, 158, 11, 0.32);
+
+      --cyan: #06B6D4;
+      --cyan-text: #22D3EE;
+      --cyan-soft: rgba(6, 182, 212, 0.13);
+      --cyan-border: rgba(6, 182, 212, 0.32);
+
+      --radius-card: 22px;
+      --pad-card: 12px;
+      --radius-inner: 10px;
+      --spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+      --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, var(--bg-center) 0%, var(--bg-edge) 100%);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden-el {
+      display: none !important;
+    }
+
+    .is-embedded #sound-btn {
+      display: none !important;
+    }
+
+    #app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)) 14px;
+      gap: 10px;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 36px;
+    }
+
+    .player-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      max-width: 32%;
+      transition: opacity 0.2s var(--spring);
+    }
+
+    .player-chip.right {
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+
+    .player-chip.inactive {
+      opacity: 0.48;
+    }
+
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      flex: 0 0 28px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: linear-gradient(145deg, #27272A, #18181B);
+      position: relative;
+    }
+
+    .avatar.p2 {
+      background: linear-gradient(145deg, #2B2D36, #18181B);
+    }
+
+    .player-chip.is-turn .avatar::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(244, 244, 245, 0.7);
+      pointer-events: none;
+    }
+
+    .player-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: -0.01em;
+    }
+
+    .center-progress {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline);
+      flex: 0 0 auto;
+    }
+
+    .round-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .round-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      transition: transform 0.2s var(--spring), background-color 0.2s ease;
+    }
+
+    .round-dot.active {
+      background: #F4F4F5;
+      transform: scale(1.28);
+    }
+
+    .round-dot.done-warm { background: var(--emerald); }
+    .round-dot.done-unfiltered { background: var(--amber); }
+    .round-dot.done-deep { background: var(--cyan); }
+
+    .round-counter {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      padding-left: 6px;
+      border-left: 1px solid var(--hairline);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+
+    .top-right-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: flex-end;
+      min-width: 0;
+      max-width: 36%;
+    }
+
+    .top-right-group .player-chip {
+      max-width: none;
+      flex: 0 1 auto;
+    }
+
+    .mini-icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex: 0 0 30px;
+      transition: transform 0.15s var(--spring), background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .mini-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text-primary);
+    }
+
+    .mini-icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Main Stage */
+    .stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: none;
+    }
+    .stage::-webkit-scrollbar { display: none; }
+
+    /* Prompt Header Card */
+    .prompt-card {
+      position: relative;
+      border-radius: var(--radius-card);
+      padding: var(--pad-card);
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid var(--hairline);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.32);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 0 0 auto;
+    }
+
+    /* Segmented Vibe Tier Selector */
+    .tier-selector {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 3px;
+      border-radius: 12px;
+      background: rgba(9, 9, 11, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .tier-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      padding: 6px 4px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: transform 0.14s var(--spring), background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .tier-btn:active {
+      transform: scale(0.97);
+    }
+
+    .tier-btn.active[data-tier="Warm-Up"] {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald-text);
+    }
+
+    .tier-btn.active[data-tier="Unfiltered"] {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber-text);
+    }
+
+    .tier-btn.active[data-tier="Deep Dive"] {
+      background: var(--cyan-soft);
+      border-color: var(--cyan-border);
+      color: var(--cyan-text);
+    }
+
+    .prompt-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 26px;
+    }
+
+    .tier-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      border: 1px solid transparent;
+    }
+
+    .tier-badge::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+
+    .tier-badge.tier-warm {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald-text);
+    }
+
+    .tier-badge.tier-unfiltered {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber-text);
+    }
+
+    .tier-badge.tier-deep {
+      background: var(--cyan-soft);
+      border-color: var(--cyan-border);
+      color: var(--cyan-text);
+    }
+
+    .tier-badge.tier-custom {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: var(--text-primary);
+    }
+
+    .prompt-corner-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .corner-btn {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: transform 0.14s var(--spring), background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .corner-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text-primary);
+    }
+
+    .corner-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .corner-btn:disabled {
+      opacity: 0.36;
+      cursor: default;
+    }
+
+    .corner-btn.active {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text-primary);
+      border-color: var(--hairline-strong);
+    }
+
+    .prompt-text {
+      font-size: 16.5px;
+      line-height: 1.35;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      text-wrap: balance;
+      padding: 2px 2px 4px 2px;
+      transition: opacity 0.18s ease, transform 0.18s var(--ease-out-expo);
+    }
+
+    .prompt-card.shuffling .prompt-text {
+      opacity: 0.35;
+      transform: translateY(-2px);
+    }
+
+    /* Custom Question Editor */
+    .custom-editor {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .custom-textarea {
+      width: 100%;
+      min-height: 68px;
+      resize: none;
+      border-radius: var(--radius-inner);
+      border: 1px solid var(--hairline-strong);
+      background: rgba(9, 9, 11, 0.65);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.4;
+      padding: 9px 11px;
+      outline: none;
+    }
+
+    .custom-textarea:focus {
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .custom-editor-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .char-counter {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .custom-editor-btns {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn-ghost-sm, .btn-solid-sm {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.14s var(--spring), background-color 0.15s ease;
+    }
+
+    .btn-ghost-sm:active, .btn-solid-sm:active {
+      transform: scale(0.97);
+    }
+
+    .btn-ghost-sm {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: var(--hairline);
+      color: var(--text-secondary);
+    }
+
+    .btn-solid-sm {
+      background: #F4F4F5;
+      color: #09090B;
+    }
+
+    /* Dual Stacked Glassmorphic Vault Cards */
+    .vault-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    .vault-card {
+      position: relative;
+      border-radius: var(--radius-card);
+      padding: var(--pad-card);
+      background: linear-gradient(180deg, rgba(26, 28, 38, 0.78) 0%, rgba(15, 16, 23, 0.9) 100%);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--hairline);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.2s ease, transform 0.2s var(--ease-out-expo);
+    }
+
+    .vault-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+    }
+
+    .vault-owner {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: -0.01em;
+    }
+
+    .vault-owner-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .vault-owner.is-you .vault-owner-dot {
+      background: var(--emerald-text);
+    }
+
+    .vault-owner.is-locked .vault-owner-dot {
+      background: var(--amber-text);
+    }
+
+    .vault-owner.is-unlocked .vault-owner-dot {
+      background: var(--cyan-text);
+    }
+
+    /* Your Vault Textarea */
+    .vault-input-wrap {
+      position: relative;
+      border-radius: var(--radius-inner);
+      background: rgba(9, 9, 11, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 10px 11px;
+      transition: border-color 0.16s ease;
+    }
+
+    .vault-input-wrap:focus-within {
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .vault-textarea {
+      width: 100%;
+      min-height: 76px;
+      max-height: 112px;
+      resize: none;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.42;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .vault-textarea::placeholder {
+      color: var(--text-muted);
+    }
+
+    /* Opponent Vault Blurred / Revealed Surface */
+    .opponent-vault-body {
+      position: relative;
+      min-height: 88px;
+      border-radius: var(--radius-inner);
+      background: rgba(9, 9, 11, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 11px 12px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+
+    .vault-answer-text {
+      width: 100%;
+      font-size: 14px;
+      line-height: 1.44;
+      color: var(--text-primary);
+      text-wrap: pretty;
+      word-break: break-word;
+      filter: blur(0px);
+      opacity: 1;
+      transition: filter 450ms var(--ease-out-expo), opacity 350ms ease;
+    }
+
+    .vault-answer-text.is-blurred {
+      filter: blur(8px);
+      opacity: 0.48;
+      user-select: none;
+      pointer-events: none;
+      font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary);
+    }
+
+    /* Centered Metallic Padlock Badge */
+    .padlock-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 50%, rgba(18, 19, 26, 0.38) 0%, rgba(9, 9, 11, 0.62) 100%);
+      pointer-events: none;
+      transition: opacity 320ms var(--ease-out-expo), transform 320ms var(--ease-out-expo);
+    }
+
+    .padlock-overlay.is-unlocked {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+
+    .padlock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(44, 47, 58, 0.92) 0%, rgba(24, 26, 34, 0.96) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 16px rgba(0, 0, 0, 0.45);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .padlock-svg {
+      width: 14px;
+      height: 14px;
+      flex: 0 0 14px;
+      overflow: visible;
+    }
+
+    .padlock-shackle {
+      transform-origin: 15.5px 10px;
+      transition: transform 360ms var(--ease-out-expo);
+    }
+
+    .padlock-overlay.is-unlocking .padlock-shackle,
+    .padlock-overlay.is-unlocked .padlock-shackle {
+      transform: translateY(-2.5px) rotate(-26deg);
+    }
+
+    .revealed-answer-box {
+      border-radius: var(--radius-inner);
+      background: rgba(9, 9, 11, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 10px 12px;
+      font-size: 14px;
+      line-height: 1.44;
+      color: var(--text-primary);
+      text-wrap: pretty;
+      word-break: break-word;
+    }
+
+    /* Reaction Stamps Row */
+    .reaction-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 2px 0 2px;
+    }
+
+    .reaction-stamps {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stamp-btn {
+      width: 38px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s var(--spring), background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .stamp-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+    }
+
+    .stamp-btn:active {
+      transform: scale(0.92);
+    }
+
+    .stamp-btn.is-active {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.34);
+      transform: scale(1.06);
+    }
+
+    .reaction-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--hairline);
+      font-size: 13px;
+    }
+
+    /* Action Dock */
+    .action-dock {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .primary-cta {
+      width: 100%;
+      height: 46px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #F4F4F5;
+      color: #09090B;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+      transition: transform 0.15s var(--spring), opacity 0.15s ease, background-color 0.15s ease;
+    }
+
+    .primary-cta:hover:not(:disabled) {
+      background: #FFFFFF;
+    }
+
+    .primary-cta:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .primary-cta:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .spectate-pill {
+      width: 100%;
+      height: 44px;
+      border-radius: 14px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Unlocked Vault Archive (Keepsake View) */
+    .archive-view {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      scrollbar-width: none;
+      padding-bottom: 4px;
+    }
+    .archive-view::-webkit-scrollbar { display: none; }
+
+    .archive-header {
+      border-radius: var(--radius-card);
+      padding: 14px 16px;
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid var(--hairline);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .archive-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+      color: var(--text-primary);
+    }
+
+    .archive-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .archive-card {
+      border-radius: var(--radius-card);
+      padding: var(--pad-card);
+      background: linear-gradient(180deg, rgba(26, 28, 38, 0.78) 0%, rgba(15, 16, 23, 0.92) 100%);
+      border: 1px solid var(--hairline);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .archive-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .archive-round-num {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.01em;
+    }
+
+    .archive-prompt {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.36;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    .archive-answers {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 7px;
+    }
+
+    .archive-answer-item {
+      border-radius: var(--radius-inner);
+      background: rgba(9, 9, 11, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .archive-answer-who {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .archive-answer-copy {
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--text-primary);
+      text-wrap: pretty;
+      word-break: break-word;
+    }
+
+    /* History Drawer & Replay Overlay */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(9, 9, 11, 0.72);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer-sheet {
+      width: 100%;
+      max-width: 480px;
+      max-height: 82vh;
+      border-radius: 22px 22px 0 0;
+      background: #13151D;
+      border-top: 1px solid var(--hairline-strong);
+      padding: 14px 14px max(16px, env(safe-area-inset-bottom)) 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transform: translateY(20px);
+      transition: transform 0.22s var(--ease-out-expo);
+    }
+
+    .drawer-backdrop.open .drawer-sheet {
+      transform: translateY(0);
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2px;
+    }
+
+    .drawer-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .drawer-body {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      scrollbar-width: none;
+    }
+    .drawer-body::-webkit-scrollbar { display: none; }
+
+    /* Replay Modal (for incoming opponent unlock) */
+    .replay-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(9, 9, 11, 0.84);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    .replay-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .replay-card {
+      width: 100%;
+      max-width: 430px;
+      border-radius: var(--radius-card);
+      padding: 14px;
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+      border: 1px solid var(--hairline-strong);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 18px 44px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      transform: scale(0.95);
+      transition: transform 0.24s var(--ease-out-expo);
+    }
+
+    .replay-overlay.open .replay-card {
+      transform: scale(1);
+    }
+
+    .replay-timer-track {
+      width: 100%;
+      height: 2px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .replay-timer-bar {
+      width: 100%;
+      height: 100%;
+      background: rgba(244, 244, 245, 0.7);
+      transform-origin: left center;
+    }
+
+    #snapshot-canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snapshot-canvas" width="640" height="360"></canvas>
+
+  <div id="app-shell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="player-chip" id="p1-chip">
+        <div class="avatar p1" id="p1-avatar">1</div>
+        <span class="player-name" id="p1-name">Player 1</span>
+      </div>
+
+      <div class="center-progress">
+        <div class="round-dots" id="round-dots">
+          <span class="round-dot"></span>
+          <span class="round-dot"></span>
+          <span class="round-dot"></span>
+          <span class="round-dot"></span>
+        </div>
+        <span class="round-counter tabular" id="round-counter">1/4</span>
+      </div>
+
+      <div class="top-right-group">
+        <button class="mini-icon-btn hidden-el" id="history-btn" type="button" aria-label="Vault history" title="Unlocked rounds">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
+          </svg>
+        </button>
+        <button class="mini-icon-btn" id="sound-btn" type="button" aria-label="Toggle sound">
+          <svg id="icon-sound-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+          <svg id="icon-sound-off" class="hidden-el" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <div class="player-chip right" id="p2-chip">
+          <div class="avatar p2" id="p2-avatar">2</div>
+          <span class="player-name" id="p2-name">Player 2</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Active Match Stage -->
+    <main class="stage" id="play-stage">
+      <!-- Active Prompt Header Card -->
+      <section class="prompt-card" id="prompt-card">
+        <div class="tier-selector" id="tier-selector" role="tablist" aria-label="Vibe Tier">
+          <button type="button" class="tier-btn active" data-tier="Warm-Up">Warm-Up</button>
+          <button type="button" class="tier-btn" data-tier="Unfiltered">Unfiltered</button>
+          <button type="button" class="tier-btn" data-tier="Deep Dive">Deep Dive</button>
+        </div>
+
+        <div class="prompt-meta-row">
+          <span class="tier-badge tier-warm" id="tier-badge">Warm-Up</span>
+
+          <div class="prompt-corner-actions" id="setup-actions">
+            <button type="button" class="corner-btn" id="shuffle-btn">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="16 3 21 3 21 8"></polyline>
+                <line x1="4" y1="20" x2="21" y2="3"></line>
+                <polyline points="21 16 21 21 16 21"></polyline>
+                <line x1="15" y1="15" x2="21" y2="21"></line>
+                <line x1="4" y1="4" x2="9" y2="9"></line>
+              </svg>
+              <span>Shuffle</span>
+              <span class="tabular" id="shuffle-count">2</span>
+            </button>
+            <button type="button" class="corner-btn" id="custom-btn">Custom</button>
+          </div>
+        </div>
+
+        <p class="prompt-text" id="prompt-text"></p>
+
+        <div class="custom-editor hidden-el" id="custom-editor">
+          <textarea class="custom-textarea" id="custom-textarea" maxlength="140" placeholder="Write a question..."></textarea>
+          <div class="custom-editor-bar">
+            <span class="char-counter tabular" id="custom-char-count">0/140</span>
+            <div class="custom-editor-btns">
+              <button type="button" class="btn-ghost-sm" id="custom-cancel-btn">Cancel</button>
+              <button type="button" class="btn-solid-sm" id="custom-apply-btn">Use Question</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dual Stacked Glassmorphic Vault Cards -->
+      <section class="vault-stack" id="vault-stack">
+        <!-- Opponent Vault Card -->
+        <article class="vault-card" id="opponent-vault-card">
+          <div class="vault-card-head">
+            <div class="vault-owner is-locked" id="opponent-vault-owner">
+              <span class="vault-owner-dot"></span>
+              <span id="opponent-vault-label">Opponent</span>
+            </div>
+            <span class="reaction-pill hidden-el" id="opponent-card-reaction"></span>
+          </div>
+
+          <div class="opponent-vault-body">
+            <p class="vault-answer-text is-blurred" id="opponent-vault-text"></p>
+            <div class="padlock-overlay" id="padlock-overlay">
+              <span class="padlock-badge">
+                <svg class="padlock-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="metalGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#F4F4F5" />
+                      <stop offset="55%" stop-color="#A1A1AA" />
+                      <stop offset="100%" stop-color="#52525B" />
+                    </linearGradient>
+                  </defs>
+                  <path class="padlock-shackle" d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10" stroke="url(#metalGrad)" stroke-width="2.1" stroke-linecap="round" />
+                  <rect x="5" y="10" width="14" height="10.5" rx="2.5" fill="url(#metalGrad)" />
+                  <circle cx="12" cy="15.2" r="1.35" fill="#18181B" />
+                </svg>
+                <span id="padlock-text">Awaiting</span>
+              </span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Your Vault Card -->
+        <article class="vault-card" id="your-vault-card">
+          <div class="vault-card-head">
+            <div class="vault-owner is-you" id="your-vault-owner">
+              <span class="vault-owner-dot"></span>
+              <span id="your-vault-label">You</span>
+            </div>
+            <span class="char-counter tabular" id="answer-char-count">0/180</span>
+          </div>
+
+          <div class="vault-input-wrap" id="your-input-wrap">
+            <textarea class="vault-textarea" id="answer-textarea" maxlength="180" placeholder="Your answer..."></textarea>
+          </div>
+
+          <div class="revealed-answer-box hidden-el" id="your-revealed-answer"></div>
+
+          <div class="reaction-bar hidden-el" id="reaction-bar">
+            <div class="reaction-stamps" id="reaction-stamps">
+              <button type="button" class="stamp-btn" data-reaction="🔥" aria-label="React fire">🔥</button>
+              <button type="button" class="stamp-btn" data-reaction="😂" aria-label="React laugh">😂</button>
+              <button type="button" class="stamp-btn" data-reaction="👀" aria-label="React eyes">👀</button>
+              <button type="button" class="stamp-btn" data-reaction="💯" aria-label="React 100">💯</button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Action Dock -->
+      <footer class="action-dock" id="action-dock">
+        <button type="button" class="primary-cta" id="primary-cta" disabled>Lock Answer</button>
+        <div class="spectate-pill hidden-el" id="spectate-pill">Waiting...</div>
+      </footer>
+    </main>
+
+    <!-- Unlocked Vault Archive (All 4 Q&A Keepsake View) -->
+    <main class="archive-view hidden-el" id="archive-view">
+      <section class="archive-header">
+        <div>
+          <h1 class="archive-title">Unlocked Vault Archive</h1>
+          <p class="archive-sub" id="archive-sub">4/4 rounds unlocked</p>
+        </div>
+        <span class="tier-badge tier-deep">Complete</span>
+      </section>
+      <div id="archive-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </main>
+  </div>
+
+  <!-- History Drawer -->
+  <div class="drawer-backdrop" id="history-drawer">
+    <div class="drawer-sheet">
+      <div class="drawer-head">
+        <span class="drawer-title" id="drawer-title">Unlocked Vaults</span>
+        <button type="button" class="btn-ghost-sm" id="drawer-close-btn">Close</button>
+      </div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </div>
+  </div>
+
+  <!-- Incoming Unlock Replay Modal -->
+  <div class="replay-overlay" id="replay-overlay">
+    <div class="replay-card">
+      <div class="replay-timer-track">
+        <div class="replay-timer-bar" id="replay-timer-bar"></div>
+      </div>
+      <div class="archive-card-head">
+        <span class="tier-badge tier-warm" id="replay-tier-badge">Warm-Up</span>
+        <span class="archive-round-num tabular" id="replay-round-num">Round 1/4</span>
+      </div>
+      <p class="archive-prompt" id="replay-prompt"></p>
+      <div class="archive-answers" id="replay-answers"></div>
+      <button type="button" class="primary-cta" id="replay-continue-btn" style="height:40px;">Continue</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { GameBridge } from '../shared/GameBridge.js?v=15';
+    import { SoundFX } from '../shared/SoundFX.js?v=15';
+
+    // Optional shared SnapshotRenderer with graceful built-in fallback
+    let SharedSnapshotRenderer = null;
+    try {
+      const mod = await import('../shared/SnapshotRenderer.js?v=15');
+      SharedSnapshotRenderer = mod.SnapshotRenderer || mod.default || null;
+    } catch {
+      SharedSnapshotRenderer = null;
+    }
+
+    // -----------------------------------------------------------------
+    // Embedded Detection
+    // -----------------------------------------------------------------
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+    }
+
+    // -----------------------------------------------------------------
+    // 60-Prompt Curated Vault Deck (20 Warm-Up, 20 Unfiltered, 20 Deep Dive)
+    // -----------------------------------------------------------------
+    const VAULT_DECK = {
+      'Warm-Up': [
+        { id: 'wu_01', tier: 'Warm-Up', text: "What's a small green flag you always notice immediately?" },
+        { id: 'wu_02', tier: 'Warm-Up', text: "What's your most controversial food or campus habit?" },
+        { id: 'wu_03', tier: 'Warm-Up', text: "What's your go-to excuse when your social battery hits 0%?" },
+        { id: 'wu_04', tier: 'Warm-Up', text: "If we had R500 and two hours to kill right now, what are we doing?" },
+        { id: 'wu_05', tier: 'Warm-Up', text: "What song or artist are you slightly embarrassed to admit is in your top rotation?" },
+        { id: 'wu_06', tier: 'Warm-Up', text: "What's your immediate Stage 4 loadshedding survival routine?" },
+        { id: 'wu_07', tier: 'Warm-Up', text: "What Woolies or Checkers snack do you refuse to share with anyone?" },
+        { id: 'wu_08', tier: 'Warm-Up', text: "Which everyday sound or habit on campus instantly tests your patience?" },
+        { id: 'wu_09', tier: 'Warm-Up', text: "What's your signature 11pm study-break or lazy Sunday meal?" },
+        { id: 'wu_10', tier: 'Warm-Up', text: "What's a wildly specific niche YouTube rabbit hole you've fallen down recently?" },
+        { id: 'wu_11', tier: 'Warm-Up', text: "If someone opens your Notes app right now, what's the weirdest thing they'll find?" },
+        { id: 'wu_12', tier: 'Warm-Up', text: "What's an irrational luxury you will always make budget for, no matter how broke the month gets?" },
+        { id: 'wu_13', tier: 'Warm-Up', text: "What movie or series can you quote way too accurately?" },
+        { id: 'wu_14', tier: 'Warm-Up', text: "What's a tiny everyday ritual that immediately puts you in a good mood?" },
+        { id: 'wu_15', tier: 'Warm-Up', text: "Are you a front-seat navigator, aux-cord curator, or asleep-in-ten-minutes road tripper?" },
+        { id: 'wu_16', tier: 'Warm-Up', text: "What's the most spontaneous plan you've said yes to this year?" },
+        { id: 'wu_17', tier: 'Warm-Up', text: "What's one app on your phone that eats way more screen time than you'd ever admit?" },
+        { id: 'wu_18', tier: 'Warm-Up', text: "What's your undefeated karaoke or car-singalong track?" },
+        { id: 'wu_19', tier: 'Warm-Up', text: "Which local spot or takeaway deserves way more hype than it gets?" },
+        { id: 'wu_20', tier: 'Warm-Up', text: "What's a harmless lie you used to believe for way too long?" }
+      ],
+      'Unfiltered': [
+        { id: 'uf_01', tier: 'Unfiltered', text: "What's a hill you're willing to die on that most people disagree with?" },
+        { id: 'uf_02', tier: 'Unfiltered', text: "What was your actual first impression of me before we properly talked?" },
+        { id: 'uf_03', tier: 'Unfiltered', text: "What's the pettiest reason you've ever lost interest in someone?" },
+        { id: 'uf_04', tier: 'Unfiltered', text: "What's a habit you have that would definitely get called out in a res house meeting?" },
+        { id: 'uf_05', tier: 'Unfiltered', text: "What's a texting habit that makes you lose respect for someone immediately?" },
+        { id: 'uf_06', tier: 'Unfiltered', text: "What's something you pretend to enjoy just to keep the peace with friends?" },
+        { id: 'uf_07', tier: 'Unfiltered', text: "Which popular relationship or dating rule do you think is completely overrated?" },
+        { id: 'uf_08', tier: 'Unfiltered', text: "What's the most chaotic group-chat moment you've witnessed and silently screenshotted?" },
+        { id: 'uf_09', tier: 'Unfiltered', text: "What's a soft red flag about yourself that you're actually aware of?" },
+        { id: 'uf_10', tier: 'Unfiltered', text: "What's an opinion you keep out of family WhatsApp groups to avoid a 3-hour debate?" },
+        { id: 'uf_11', tier: 'Unfiltered', text: "When was the last time you were completely wrong about someone?" },
+        { id: 'uf_12', tier: 'Unfiltered', text: "What's the fastest way someone can kill the vibe on a first hangout?" },
+        { id: 'uf_13', tier: 'Unfiltered', text: "What's a white lie you tell way more smoothly than you should?" },
+        { id: 'uf_14', tier: 'Unfiltered', text: "What's something everyone on campus hypes up that you secretly find exhausting?" },
+        { id: 'uf_15', tier: 'Unfiltered', text: "Do you double-text without shame, or play it cool until the next day?" },
+        { id: 'uf_16', tier: 'Unfiltered', text: "What's the most impulsive decision you made while stressed or bored?" },
+        { id: 'uf_17', tier: 'Unfiltered', text: "What's a compliment people give you that secretly annoys you?" },
+        { id: 'uf_18', tier: 'Unfiltered', text: "What boundary did you learn to enforce the hard way?" },
+        { id: 'uf_19', tier: 'Unfiltered', text: "If your close friends roasted your dating type in one sentence, what would they say?" },
+        { id: 'uf_20', tier: 'Unfiltered', text: "What's one thing you'd never put in a dating profile even though it's 100% true?" }
+      ],
+      'Deep Dive': [
+        { id: 'dd_01', tier: 'Deep Dive', text: "What's something people almost always misread about you at first?" },
+        { id: 'dd_02', tier: 'Deep Dive', text: "What's a compliment someone gave you once that you still think about?" },
+        { id: 'dd_03', tier: 'Deep Dive', text: "What are you quietly working toward right now that you don't talk about much?" },
+        { id: 'dd_04', tier: 'Deep Dive', text: "When do you feel the most like yourself?" },
+        { id: 'dd_05', tier: 'Deep Dive', text: "What kind of support actually helps you when you're overwhelmed?" },
+        { id: 'dd_06', tier: 'Deep Dive', text: "What's a version of yourself you've outgrown in the last two years?" },
+        { id: 'dd_07', tier: 'Deep Dive', text: "What makes you feel genuinely understood by another person?" },
+        { id: 'dd_08', tier: 'Deep Dive', text: "What's a fear about the next few years that you don't say out loud often?" },
+        { id: 'dd_09', tier: 'Deep Dive', text: "Who shaped your sense of humour or resilience more than they probably realize?" },
+        { id: 'dd_10', tier: 'Deep Dive', text: "What's a quiet win from this year that meant more to you than anyone noticed?" },
+        { id: 'dd_11', tier: 'Deep Dive', text: "When you pull away from people, what is usually going on underneath?" },
+        { id: 'dd_12', tier: 'Deep Dive', text: "What's a belief about love or friendship you changed your mind on completely?" },
+        { id: 'dd_13', tier: 'Deep Dive', text: "What does a genuinely peaceful day in your life look like five years from now?" },
+        { id: 'dd_14', tier: 'Deep Dive', text: "What's a memory from home or growing up that still grounds you?" },
+        { id: 'dd_15', tier: 'Deep Dive', text: "What do you wish people noticed about you without you having to explain it?" },
+        { id: 'dd_16', tier: 'Deep Dive', text: "What's the hardest honest conversation you've had that ended up making things better?" },
+        { id: 'dd_17', tier: 'Deep Dive', text: "What's something you forgive easily in others, and something you struggle to forgive in yourself?" },
+        { id: 'dd_18', tier: 'Deep Dive', text: "What kind of energy from another person makes you drop your guard fast?" },
+        { id: 'dd_19', tier: 'Deep Dive', text: "What's one expectation from family or culture you're still figuring out how to navigate?" },
+        { id: 'dd_20', tier: 'Deep Dive', text: "If you could reassure your 16-year-old self in one sentence, what would you say?" }
+      ]
+    };
+
+    const TIERS = ['Warm-Up', 'Unfiltered', 'Deep Dive'];
+    const MAX_ROUNDS = 4;
+
+    function drawPromptForTier(tier, usedIds = [], excludeId = null) {
+      const list = VAULT_DECK[tier] || VAULT_DECK['Warm-Up'];
+      const usedSet = new Set(usedIds || []);
+      let pool = list.filter((p) => !usedSet.has(p.id) && p.id !== excludeId);
+      if (pool.length === 0) {
+        pool = list.filter((p) => p.id !== excludeId);
+      }
+      if (pool.length === 0) pool = list;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    // -----------------------------------------------------------------
+    // Audio Adapter (SoundFX + Procedural Web Audio Fallbacks)
+    // -----------------------------------------------------------------
+    let localCtx = null;
+    let lastClickMs = 0;
+
+    function getAudioCtx() {
+      if (!localCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) localCtx = new Ctx();
+      }
+      if (localCtx && localCtx.state === 'suspended') {
+        localCtx.resume().catch(() => {});
+      }
+      return localCtx;
+    }
+
+    const AudioFX = {
+      playTypewriterClick() {
+        if (SoundFX.muted) return;
+        const nowMs = performance.now();
+        if (nowMs - lastClickMs < 28) return;
+        lastClickMs = nowMs;
+
+        if (typeof SoundFX.playTypewriterClick === 'function') {
+          return SoundFX.playTypewriterClick();
+        }
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const jitter = 0.94 + Math.random() * 0.12;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1650 * jitter, t);
+        osc.frequency.exponentialRampToValueAtTime(420 * jitter, t + 0.011);
+        gain.gain.setValueAtTime(0.085, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.014);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.018);
+      },
+
+      playCardShuffle() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playCardShuffle === 'function') {
+          return SoundFX.playCardShuffle();
+        }
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        [0, 0.04, 0.08].forEach((offset) => {
+          const t = now + offset;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(540, t);
+          osc.frequency.exponentialRampToValueAtTime(220, t + 0.028);
+          g.gain.setValueAtTime(0.12, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.035);
+        });
+      },
+
+      playLockClick() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playFlagLock === 'function') {
+          return SoundFX.playFlagLock();
+        }
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, t);
+        osc.frequency.exponentialRampToValueAtTime(70, t + 0.065);
+        g.gain.setValueAtTime(0.32, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.08);
+      },
+
+      playVaultUnlock() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playVaultUnlock === 'function') {
+          return SoundFX.playVaultUnlock();
+        }
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        // Crisp metallic latch release + resonant two-note open chord
+        const latch = ctx.createOscillator();
+        const lg = ctx.createGain();
+        latch.type = 'triangle';
+        latch.frequency.setValueAtTime(1480, now);
+        latch.frequency.exponentialRampToValueAtTime(620, now + 0.025);
+        lg.gain.setValueAtTime(0.24, now);
+        lg.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+        latch.connect(lg);
+        lg.connect(ctx.destination);
+        latch.start(now);
+        latch.stop(now + 0.04);
+
+        [523.25, 659.25, 987.77].forEach((freq, idx) => {
+          const t = now + 0.045 + idx * 0.055;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          g.gain.setValueAtTime(0.18, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.45);
+        });
+      }
+    };
+
+    // -----------------------------------------------------------------
+    // DOM Elements
+    // -----------------------------------------------------------------
+    const snapshotCanvas = document.getElementById('snapshot-canvas');
+    const p1Chip = document.getElementById('p1-chip');
+    const p1Avatar = document.getElementById('p1-avatar');
+    const p1NameEl = document.getElementById('p1-name');
+    const p2Chip = document.getElementById('p2-chip');
+    const p2Avatar = document.getElementById('p2-avatar');
+    const p2NameEl = document.getElementById('p2-name');
+    const roundDotsEl = document.getElementById('round-dots');
+    const roundCounterEl = document.getElementById('round-counter');
+    const historyBtn = document.getElementById('history-btn');
+    const soundBtn = document.getElementById('sound-btn');
+    const iconSoundOn = document.getElementById('icon-sound-on');
+    const iconSoundOff = document.getElementById('icon-sound-off');
+
+    const playStage = document.getElementById('play-stage');
+    const promptCard = document.getElementById('prompt-card');
+    const tierSelector = document.getElementById('tier-selector');
+    const tierButtons = Array.from(tierSelector.querySelectorAll('.tier-btn'));
+    const tierBadge = document.getElementById('tier-badge');
+    const setupActions = document.getElementById('setup-actions');
+    const shuffleBtn = document.getElementById('shuffle-btn');
+    const shuffleCountEl = document.getElementById('shuffle-count');
+    const customBtn = document.getElementById('custom-btn');
+    const promptTextEl = document.getElementById('prompt-text');
+
+    const customEditor = document.getElementById('custom-editor');
+    const customTextarea = document.getElementById('custom-textarea');
+    const customCharCount = document.getElementById('custom-char-count');
+    const customCancelBtn = document.getElementById('custom-cancel-btn');
+    const customApplyBtn = document.getElementById('custom-apply-btn');
+
+    const opponentVaultOwner = document.getElementById('opponent-vault-owner');
+    const opponentVaultLabel = document.getElementById('opponent-vault-label');
+    const opponentCardReaction = document.getElementById('opponent-card-reaction');
+    const opponentVaultText = document.getElementById('opponent-vault-text');
+    const padlockOverlay = document.getElementById('padlock-overlay');
+    const padlockText = document.getElementById('padlock-text');
+
+    const yourVaultOwner = document.getElementById('your-vault-owner');
+    const yourVaultLabel = document.getElementById('your-vault-label');
+    const answerCharCount = document.getElementById('answer-char-count');
+    const yourInputWrap = document.getElementById('your-input-wrap');
+    const answerTextarea = document.getElementById('answer-textarea');
+    const yourRevealedAnswer = document.getElementById('your-revealed-answer');
+    const reactionBar = document.getElementById('reaction-bar');
+    const reactionStamps = Array.from(document.querySelectorAll('.stamp-btn'));
+
+    const primaryCta = document.getElementById('primary-cta');
+    const spectatePill = document.getElementById('spectate-pill');
+
+    const archiveView = document.getElementById('archive-view');
+    const archiveSub = document.getElementById('archive-sub');
+    const archiveList = document.getElementById('archive-list');
+
+    const historyDrawer = document.getElementById('history-drawer');
+    const drawerTitle = document.getElementById('drawer-title');
+    const drawerBody = document.getElementById('drawer-body');
+    const drawerCloseBtn = document.getElementById('drawer-close-btn');
+
+    const replayOverlay = document.getElementById('replay-overlay');
+    const replayTimerBar = document.getElementById('replay-timer-bar');
+    const replayTierBadge = document.getElementById('replay-tier-badge');
+    const replayRoundNum = document.getElementById('replay-round-num');
+    const replayPromptEl = document.getElementById('replay-prompt');
+    const replayAnswersEl = document.getElementById('replay-answers');
+    const replayContinueBtn = document.getElementById('replay-continue-btn');
+
+    // -----------------------------------------------------------------
+    // Sound Controls
+    // -----------------------------------------------------------------
+    function syncSoundIcons() {
+      iconSoundOn.classList.toggle('hidden-el', SoundFX.muted);
+      iconSoundOff.classList.toggle('hidden-el', !SoundFX.muted);
+    }
+
+    soundBtn.addEventListener('click', () => {
+      SoundFX.toggleMute();
+      syncSoundIcons();
+    });
+
+    // -----------------------------------------------------------------
+    // State Management
+    // -----------------------------------------------------------------
+    let p1Id = 'player_1';
+    let p2Id = 'solo_player_2';
+    let p1Profile = { id: 'player_1', displayName: 'Player 1', initial: '1' };
+    let p2Profile = { id: 'solo_player_2', displayName: 'Player 2', initial: '2' };
+
+    let gameState = createInitialState();
+    let activePrompt = null; // { id, tier, text }
+    let shufflesLeft = 2;
+    let isCustomEditing = false;
+    let isUnlockedReveal = false;
+    let revealedEntry = null;
+    let showingArchive = false;
+    let pendingCompletedRoundForNextCommit = null;
+
+    function createInitialState() {
+      return {
+        round: 1,
+        maxRounds: MAX_ROUNDS,
+        tier: 'Warm-Up',
+        used_prompt_ids: [],
+        pending_vault: null,
+        history: []
+      };
+    }
+
+    function normalizeState(raw) {
+      const base = createInitialState();
+      if (!raw || typeof raw !== 'object') return base;
+      const history = Array.isArray(raw.history) ? raw.history.map((h) => ({ ...h })) : [];
+      const tier = TIERS.includes(raw.tier) ? raw.tier : 'Warm-Up';
+      const maxRounds = Number(raw.maxRounds) || MAX_ROUNDS;
+      const round = Number(raw.round) || Math.min(maxRounds, history.length + 1);
+      return {
+        round,
+        maxRounds,
+        tier,
+        used_prompt_ids: Array.isArray(raw.used_prompt_ids) ? [...raw.used_prompt_ids] : [],
+        pending_vault: raw.pending_vault ? { ...raw.pending_vault } : null,
+        history
+      };
+    }
+
+    function extractPlayers(bridgeState) {
+      const players = Array.isArray(bridgeState?.players) ? bridgeState.players : [];
+      p1Id = players[0] || 'player_1';
+      p2Id = players[1] || 'solo_player_2';
+      if (p2Id === p1Id) p2Id = 'solo_player_2';
+
+      const profiles = Array.isArray(bridgeState?.playerProfiles) ? bridgeState.playerProfiles : [];
+      const prof1 = profiles.find((p) => p?.id === p1Id) || profiles[0];
+      const prof2 = profiles.find((p) => p?.id === p2Id) || (profiles[1]?.id !== p1Id ? profiles[1] : null);
+
+      const d1 = prof1?.displayName || prof1?.username || 'Player 1';
+      const d2 = prof2?.displayName || prof2?.username || 'Player 2';
+
+      p1Profile = { id: p1Id, displayName: d1, initial: d1.trim().charAt(0).toUpperCase() || '1' };
+      p2Profile = { id: p2Id, displayName: d2, initial: d2.trim().charAt(0).toUpperCase() || '2' };
+    }
+
+    function getActivePlayerId() {
+      return GameBridge.state.turnUserId || GameBridge.state.myUserId || p1Id;
+    }
+
+    function getOpponentId(activeId) {
+      return activeId === p1Id ? p2Id : p1Id;
+    }
+
+    function getPlayerName(id) {
+      if (id === p1Id) return p1Profile.displayName;
+      if (id === p2Id) return p2Profile.displayName;
+      return 'Player';
+    }
+
+    function isMyTurnNow() {
+      if (GameBridge.state.status === 'completed' || gameState.history.length >= MAX_ROUNDS) return false;
+      return Boolean(
+        GameBridge.state.isSolo ||
+        GameBridge.passAndPlay ||
+        GameBridge.state.myUserId === GameBridge.state.turnUserId
+      );
+    }
+
+    function tierClass(tier) {
+      if (tier === 'Unfiltered') return 'tier-unfiltered';
+      if (tier === 'Deep Dive') return 'tier-deep';
+      if (tier === 'Custom') return 'tier-custom';
+      return 'tier-warm';
+    }
+
+    function tierDotClass(tier) {
+      if (tier === 'Unfiltered') return 'done-unfiltered';
+      if (tier === 'Deep Dive') return 'done-deep';
+      return 'done-warm';
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getBlurredCipherLines(seedStr = '') {
+      // Deterministic faux masked text so real opponent answer never touches the DOM before unlock
+      const glyphs = 'xkq7m9v2p4r8n3w5b6t1z';
+      let hash = 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        hash = ((hash << 5) - hash + seedStr.charCodeAt(i)) | 0;
+      }
+      const words = [5, 7, 4, 8, 6, 5, 9, 4, 6, 7];
+      return words.map((len, idx) => {
+        let out = '';
+        for (let j = 0; j < len; j++) {
+          const ch = glyphs[Math.abs(hash + idx * 13 + j * 7) % glyphs.length];
+          out += ch;
+        }
+        return out;
+      }).join(' ');
+    }
+
+    // -----------------------------------------------------------------
+    // Phase 1 Setup Helpers
+    // -----------------------------------------------------------------
+    function ensureSetupPrompt() {
+      if (gameState.pending_vault !== null || isUnlockedReveal || gameState.history.length >= MAX_ROUNDS) return;
+      if (!activePrompt) {
+        activePrompt = drawPromptForTier(gameState.tier, gameState.used_prompt_ids);
+        if (activePrompt?.id && !gameState.used_prompt_ids.includes(activePrompt.id)) {
+          gameState.used_prompt_ids.push(activePrompt.id);
+        }
+        shufflesLeft = 2;
+        isCustomEditing = false;
+      }
+    }
+
+    tierButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (gameState.pending_vault !== null || isUnlockedReveal || !isMyTurnNow()) return;
+        const selectedTier = btn.getAttribute('data-tier');
+        if (!TIERS.includes(selectedTier) || selectedTier === gameState.tier) return;
+
+        gameState.tier = selectedTier;
+        isCustomEditing = false;
+        AudioFX.playCardShuffle();
+        activePrompt = drawPromptForTier(selectedTier, gameState.used_prompt_ids, activePrompt?.id);
+        if (activePrompt?.id && !gameState.used_prompt_ids.includes(activePrompt.id)) {
+          gameState.used_prompt_ids.push(activePrompt.id);
+        }
+        renderUI();
+      });
+    });
+
+    shuffleBtn.addEventListener('click', () => {
+      if (shufflesLeft <= 0 || isCustomEditing || gameState.pending_vault !== null || isUnlockedReveal || !isMyTurnNow()) return;
+      shufflesLeft--;
+      AudioFX.playCardShuffle();
+
+      promptCard.classList.add('shuffling');
+      setTimeout(() => promptCard.classList.remove('shuffling'), 160);
+
+      activePrompt = drawPromptForTier(gameState.tier, gameState.used_prompt_ids, activePrompt?.id);
+      if (activePrompt?.id && !gameState.used_prompt_ids.includes(activePrompt.id)) {
+        gameState.used_prompt_ids.push(activePrompt.id);
+      }
+      renderUI();
+    });
+
+    customBtn.addEventListener('click', () => {
+      if (gameState.pending_vault !== null || isUnlockedReveal || !isMyTurnNow()) return;
+      isCustomEditing = !isCustomEditing;
+      if (isCustomEditing) {
+        customTextarea.value = activePrompt?.tier === 'Custom' ? activePrompt.text : '';
+        customCharCount.textContent = `${customTextarea.value.length}/140`;
+        renderUI();
+        setTimeout(() => customTextarea.focus(), 40);
+      } else {
+        renderUI();
+      }
+    });
+
+    customTextarea.addEventListener('input', () => {
+      customCharCount.textContent = `${customTextarea.value.length}/140`;
+      AudioFX.playTypewriterClick();
+    });
+
+    customCancelBtn.addEventListener('click', () => {
+      isCustomEditing = false;
+      renderUI();
+    });
+
+    customApplyBtn.addEventListener('click', () => {
+      const txt = customTextarea.value.trim();
+      if (!txt) {
+        customTextarea.focus();
+        return;
+      }
+      activePrompt = {
+        id: `custom_${Date.now()}`,
+        tier: 'Custom',
+        text: txt.slice(0, 140)
+      };
+      isCustomEditing = false;
+      renderUI();
+    });
+
+    // -----------------------------------------------------------------
+    // Answer Textarea & Keystroke Click
+    // -----------------------------------------------------------------
+    function syncAnswerCounterAndCta() {
+      const val = answerTextarea.value;
+      answerCharCount.textContent = `${val.length}/180`;
+      if (!isUnlockedReveal && isMyTurnNow()) {
+        primaryCta.disabled = val.trim().length === 0;
+      }
+    }
+
+    answerTextarea.addEventListener('input', () => {
+      AudioFX.playTypewriterClick();
+      syncAnswerCounterAndCta();
+    });
+
+    // -----------------------------------------------------------------
+    // Reaction Stamps
+    // -----------------------------------------------------------------
+    reactionStamps.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!isUnlockedReveal || !revealedEntry) return;
+        const emoji = btn.getAttribute('data-reaction');
+        const nextReaction = revealedEntry.reaction === emoji ? null : emoji;
+        revealedEntry.reaction = nextReaction;
+        if (gameState.history.length > 0) {
+          gameState.history[gameState.history.length - 1].reaction = nextReaction;
+        }
+        AudioFX.playTypewriterClick();
+        renderReactionState();
+      });
+    });
+
+    function renderReactionState() {
+      const activeReaction = revealedEntry?.reaction || null;
+      reactionStamps.forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-reaction') === activeReaction);
+      });
+      if (activeReaction) {
+        opponentCardReaction.textContent = activeReaction;
+        opponentCardReaction.classList.remove('hidden-el');
+      } else {
+        opponentCardReaction.classList.add('hidden-el');
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // Primary CTA: Lock Answer / Unlock Both / Next Question / Archive
+    // -----------------------------------------------------------------
+    primaryCta.addEventListener('click', () => {
+      if (isUnlockedReveal) {
+        if (gameState.history.length >= MAX_ROUNDS) {
+          isUnlockedReveal = false;
+          showingArchive = true;
+          renderUI();
+        } else {
+          // Advance cleanly to Phase 1 for Round N+1
+          pendingCompletedRoundForNextCommit = revealedEntry ? { ...revealedEntry } : null;
+          isUnlockedReveal = false;
+          revealedEntry = null;
+          activePrompt = null;
+          shufflesLeft = 2;
+          isCustomEditing = false;
+          answerTextarea.value = '';
+          ensureSetupPrompt();
+          renderUI();
+        }
+        return;
+      }
+
+      if (!isMyTurnNow()) return;
+      const answer = answerTextarea.value.trim().slice(0, 180);
+      if (!answer) return;
+
+      const activeId = getActivePlayerId();
+      const activeName = getPlayerName(activeId);
+      const opponentId = getOpponentId(activeId);
+      const opponentName = getPlayerName(opponentId);
+
+      if (gameState.pending_vault === null) {
+        // PHASE 1: Lock First Answer
+        if (isCustomEditing) {
+          const customDraft = customTextarea.value.trim();
+          if (customDraft) {
+            activePrompt = {
+              id: `custom_${Date.now()}`,
+              tier: 'Custom',
+              text: customDraft.slice(0, 140)
+            };
+          }
+          isCustomEditing = false;
+        }
+
+        ensureSetupPrompt();
+        const promptObj = activePrompt || drawPromptForTier(gameState.tier, gameState.used_prompt_ids);
+        const currentRound = Math.min(MAX_ROUNDS, gameState.history.length + 1);
+
+        if (promptObj.id && !gameState.used_prompt_ids.includes(promptObj.id)) {
+          gameState.used_prompt_ids.push(promptObj.id);
+        }
+
+        const pendingObj = {
+          round: currentRound,
+          promptId: promptObj.id,
+          tier: promptObj.tier || gameState.tier,
+          prompt: promptObj.text,
+          firstPlayerId: activeId,
+          firstPlayerName: activeName,
+          firstAnswer: answer
+        };
+
+        const nextState = {
+          round: currentRound,
+          maxRounds: MAX_ROUNDS,
+          tier: gameState.tier,
+          used_prompt_ids: [...gameState.used_prompt_ids],
+          pending_vault: pendingObj,
+          history: gameState.history.map((h) => ({ ...h }))
+        };
+
+        const lastMovePayload = {
+          type: 'LOCK_ANSWER',
+          round: currentRound,
+          tier: pendingObj.tier,
+          firstPlayerId: activeId,
+          completedRound: pendingCompletedRoundForNextCommit || null
+        };
+
+        AudioFX.playLockClick();
+        activePrompt = null;
+        pendingCompletedRoundForNextCommit = null;
+        answerTextarea.value = '';
+        gameState = nextState;
+
+        // Snapshot NEVER exposes firstAnswer
+        const canvasForTurn = buildSnapshotCanvas({
+          mode: 'pending',
+          round: currentRound,
+          tier: pendingObj.tier,
+          prompt: pendingObj.prompt,
+          firstPlayerName: activeName,
+          opponentName,
+          history: nextState.history
+        });
+
+        GameBridge.commitTurn({
+          lastMove: lastMovePayload,
+          currentState: nextState,
+          nextTurnUserId: opponentId,
+          status: 'active',
+          winnerId: null,
+          canvas: canvasForTurn
+        });
+      } else {
+        // PHASE 2: Unlock Both Answers
+        const pending = gameState.pending_vault;
+        const isFirstP1 = pending.firstPlayerId === p1Id;
+
+        const entry = {
+          round: pending.round,
+          promptId: pending.promptId,
+          tier: pending.tier,
+          prompt: pending.prompt,
+          p1Id,
+          p1Name: p1Profile.displayName,
+          p1Answer: isFirstP1 ? pending.firstAnswer : answer,
+          p2Id,
+          p2Name: p2Profile.displayName,
+          p2Answer: isFirstP1 ? answer : pending.firstAnswer,
+          reaction: null
+        };
+
+        const newHistory = [...gameState.history, entry];
+        const completedCount = newHistory.length;
+
+        gameState = {
+          round: Math.min(MAX_ROUNDS, completedCount + 1),
+          maxRounds: MAX_ROUNDS,
+          tier: gameState.tier,
+          used_prompt_ids: [...gameState.used_prompt_ids],
+          pending_vault: null,
+          history: newHistory
+        };
+
+        revealedEntry = entry;
+        isUnlockedReveal = true;
+        answerTextarea.value = '';
+
+        // Trigger metallic padlock open + 450ms Gaussian blur dissolve reveal
+        triggerVaultUnlockReveal(entry, pending.firstPlayerId);
+
+        if (completedCount >= MAX_ROUNDS) {
+          const canvasForFinal = buildSnapshotCanvas({
+            mode: 'completed',
+            round: MAX_ROUNDS,
+            tier: entry.tier,
+            prompt: entry.prompt,
+            history: newHistory
+          });
+
+          GameBridge.commitTurn({
+            lastMove: {
+              type: 'COMPLETE_MATCH',
+              round: MAX_ROUNDS,
+              completedRound: entry
+            },
+            currentState: gameState,
+            nextTurnUserId: opponentId,
+            status: 'completed',
+            winnerId: 'draw',
+            canvas: canvasForFinal
+          });
+        }
+      }
+    });
+
+    function triggerVaultUnlockReveal(entry, firstPlayerId) {
+      AudioFX.playVaultUnlock();
+      renderUI();
+
+      // Keep blur for 1 frame with injected real text, then dissolve blur(8px) -> blur(0px) over 450ms
+      const activeId = getActivePlayerId();
+      const firstIsP1 = firstPlayerId === p1Id;
+      const oppAns = activeId === p1Id
+        ? entry.p2Answer
+        : activeId === p2Id
+          ? entry.p1Answer
+          : (firstIsP1 ? entry.p1Answer : entry.p2Answer);
+
+      padlockOverlay.classList.remove('is-unlocked');
+      padlockOverlay.classList.add('is-unlocking');
+      opponentVaultText.classList.add('is-blurred');
+      opponentVaultText.textContent = oppAns;
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          padlockOverlay.classList.add('is-unlocked');
+          opponentVaultText.classList.remove('is-blurred');
+        });
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Render Top Bar, Main Stage & Vault Archive
+    // -----------------------------------------------------------------
+    function renderTopBar() {
+      p1Avatar.textContent = p1Profile.initial;
+      p2Avatar.textContent = p2Profile.initial;
+      p1NameEl.textContent = (GameBridge.state.myUserId === p1Id && !GameBridge.state.isSolo) ? 'You' : p1Profile.displayName;
+      p2NameEl.textContent = (GameBridge.state.myUserId === p2Id && !GameBridge.state.isSolo) ? 'You' : p2Profile.displayName;
+
+      const activeId = getActivePlayerId();
+      const matchDone = gameState.history.length >= MAX_ROUNDS || GameBridge.state.status === 'completed';
+
+      p1Chip.classList.toggle('is-turn', !matchDone && activeId === p1Id);
+      p2Chip.classList.toggle('is-turn', !matchDone && activeId === p2Id);
+      p1Chip.classList.toggle('inactive', !matchDone && activeId !== p1Id);
+      p2Chip.classList.toggle('inactive', !matchDone && activeId !== p2Id);
+
+      const dots = roundDotsEl.querySelectorAll('.round-dot');
+      const currentIdx = Math.min(MAX_ROUNDS - 1, gameState.history.length);
+      dots.forEach((dot, idx) => {
+        dot.className = 'round-dot';
+        const item = gameState.history[idx];
+        if (item) {
+          dot.classList.add(tierDotClass(item.tier));
+        } else if (!matchDone && idx === currentIdx) {
+          dot.classList.add('active');
+        }
+      });
+
+      const displayRound = matchDone ? MAX_ROUNDS : Math.min(MAX_ROUNDS, gameState.history.length + 1);
+      roundCounterEl.textContent = `${displayRound}/${MAX_ROUNDS}`;
+
+      historyBtn.classList.toggle('hidden-el', gameState.history.length === 0 || showingArchive);
+    }
+
+    function renderUI() {
+      renderTopBar();
+
+      const matchDone = gameState.history.length >= MAX_ROUNDS || GameBridge.state.status === 'completed';
+      if (matchDone && !isUnlockedReveal) {
+        showingArchive = true;
+      }
+
+      if (showingArchive) {
+        playStage.classList.add('hidden-el');
+        archiveView.classList.remove('hidden-el');
+        renderArchiveView();
+        return;
+      }
+
+      archiveView.classList.add('hidden-el');
+      playStage.classList.remove('hidden-el');
+
+      if (isUnlockedReveal && revealedEntry) {
+        renderUnlockedRevealState(revealedEntry);
+        return;
+      }
+
+      const canPlay = isMyTurnNow();
+      const pending = gameState.pending_vault;
+
+      // Reset revealed-mode visibility
+      yourRevealedAnswer.classList.add('hidden-el');
+      reactionBar.classList.add('hidden-el');
+      opponentCardReaction.classList.add('hidden-el');
+      padlockOverlay.classList.remove('is-unlocking', 'is-unlocked');
+      opponentVaultText.classList.add('is-blurred');
+
+      if (pending) {
+        // PHASE 2: Pending vault exists
+        tierSelector.classList.add('hidden-el');
+        setupActions.classList.add('hidden-el');
+        customEditor.classList.add('hidden-el');
+        promptTextEl.classList.remove('hidden-el');
+
+        tierBadge.className = `tier-badge ${tierClass(pending.tier)}`;
+        tierBadge.textContent = pending.tier;
+        promptTextEl.textContent = pending.prompt;
+
+        if (canPlay) {
+          // Second player unlocking
+          opponentVaultOwner.className = 'vault-owner is-locked';
+          opponentVaultLabel.textContent = pending.firstPlayerName;
+          opponentVaultText.textContent = getBlurredCipherLines(pending.prompt + pending.firstPlayerId);
+          padlockText.textContent = `Locked by ${pending.firstPlayerName}`;
+
+          yourVaultOwner.className = 'vault-owner is-you';
+          yourVaultLabel.textContent = GameBridge.state.isSolo ? getPlayerName(getActivePlayerId()) : 'You';
+          yourInputWrap.classList.remove('hidden-el');
+          answerCharCount.classList.remove('hidden-el');
+          syncAnswerCounterAndCta();
+
+          primaryCta.classList.remove('hidden-el');
+          primaryCta.textContent = 'Unlock Both';
+          spectatePill.classList.add('hidden-el');
+        } else {
+          // First player spectating after locking
+          const oppName = getPlayerName(getActivePlayerId());
+          opponentVaultOwner.className = 'vault-owner is-locked';
+          opponentVaultLabel.textContent = oppName;
+          opponentVaultText.textContent = getBlurredCipherLines(pending.prompt + oppName);
+          padlockText.textContent = `Awaiting ${oppName}`;
+
+          yourVaultOwner.className = 'vault-owner is-you';
+          yourVaultLabel.textContent = 'You';
+          yourInputWrap.classList.add('hidden-el');
+          answerCharCount.classList.add('hidden-el');
+          yourRevealedAnswer.classList.remove('hidden-el');
+          yourRevealedAnswer.textContent = pending.firstPlayerId === GameBridge.state.myUserId
+            ? pending.firstAnswer
+            : 'Locked';
+
+          primaryCta.classList.add('hidden-el');
+          spectatePill.classList.remove('hidden-el');
+          spectatePill.textContent = `Waiting for ${oppName}...`;
+        }
+      } else {
+        // PHASE 1: Setup & Lock First Answer
+        ensureSetupPrompt();
+
+        if (canPlay) {
+          tierSelector.classList.remove('hidden-el');
+          tierButtons.forEach((btn) => {
+            btn.classList.toggle('active', btn.getAttribute('data-tier') === gameState.tier);
+          });
+
+          setupActions.classList.remove('hidden-el');
+          shuffleBtn.disabled = shufflesLeft <= 0 || isCustomEditing;
+          shuffleCountEl.textContent = String(shufflesLeft);
+          customBtn.classList.toggle('active', isCustomEditing);
+
+          if (isCustomEditing) {
+            tierBadge.className = 'tier-badge tier-custom';
+            tierBadge.textContent = 'Custom';
+            promptTextEl.classList.add('hidden-el');
+            customEditor.classList.remove('hidden-el');
+          } else {
+            const t = activePrompt?.tier || gameState.tier;
+            tierBadge.className = `tier-badge ${tierClass(t)}`;
+            tierBadge.textContent = t;
+            promptTextEl.textContent = activePrompt?.text || '';
+            promptTextEl.classList.remove('hidden-el');
+            customEditor.classList.add('hidden-el');
+          }
+
+          const oppName = getPlayerName(getOpponentId(getActivePlayerId()));
+          opponentVaultOwner.className = 'vault-owner';
+          opponentVaultLabel.textContent = oppName;
+          opponentVaultText.textContent = getBlurredCipherLines((activePrompt?.text || '') + oppName);
+          padlockText.textContent = `Awaiting ${oppName}`;
+
+          yourVaultOwner.className = 'vault-owner is-you';
+          yourVaultLabel.textContent = GameBridge.state.isSolo ? getPlayerName(getActivePlayerId()) : 'You';
+          yourInputWrap.classList.remove('hidden-el');
+          answerCharCount.classList.remove('hidden-el');
+          syncAnswerCounterAndCta();
+
+          primaryCta.classList.remove('hidden-el');
+          primaryCta.textContent = 'Lock Answer';
+          spectatePill.classList.add('hidden-el');
+        } else {
+          // Waiting for opponent to pick & lock first question
+          const activeName = getPlayerName(getActivePlayerId());
+          tierSelector.classList.add('hidden-el');
+          setupActions.classList.add('hidden-el');
+          customEditor.classList.add('hidden-el');
+          promptTextEl.classList.remove('hidden-el');
+
+          tierBadge.className = `tier-badge ${tierClass(gameState.tier)} tabular`;
+          tierBadge.textContent = `Round ${Math.min(MAX_ROUNDS, gameState.history.length + 1)}`;
+          promptTextEl.textContent = `Waiting for ${activeName}...`;
+
+          opponentVaultOwner.className = 'vault-owner';
+          opponentVaultLabel.textContent = activeName;
+          opponentVaultText.textContent = getBlurredCipherLines(activeName);
+          padlockText.textContent = `Awaiting ${activeName}`;
+
+          yourVaultOwner.className = 'vault-owner';
+          yourVaultLabel.textContent = 'You';
+          yourInputWrap.classList.add('hidden-el');
+          answerCharCount.classList.add('hidden-el');
+
+          primaryCta.classList.add('hidden-el');
+          spectatePill.classList.remove('hidden-el');
+          spectatePill.textContent = `Waiting for ${activeName}...`;
+        }
+      }
+    }
+
+    function renderUnlockedRevealState(entry) {
+      tierSelector.classList.add('hidden-el');
+      setupActions.classList.add('hidden-el');
+      customEditor.classList.add('hidden-el');
+      promptTextEl.classList.remove('hidden-el');
+
+      tierBadge.className = `tier-badge ${tierClass(entry.tier)}`;
+      tierBadge.textContent = entry.tier;
+      promptTextEl.textContent = entry.prompt;
+
+      const activeId = getActivePlayerId();
+      const iAmP1 = activeId === p1Id;
+      const myName = iAmP1 ? entry.p1Name : entry.p2Name;
+      const myAns = iAmP1 ? entry.p1Answer : entry.p2Answer;
+      const oppName = iAmP1 ? entry.p2Name : entry.p1Name;
+      const oppAns = iAmP1 ? entry.p2Answer : entry.p1Answer;
+
+      opponentVaultOwner.className = 'vault-owner is-unlocked';
+      opponentVaultLabel.textContent = oppName;
+      opponentVaultText.textContent = oppAns;
+
+      yourVaultOwner.className = 'vault-owner is-you';
+      yourVaultLabel.textContent = GameBridge.state.isSolo ? myName : 'You';
+      yourInputWrap.classList.add('hidden-el');
+      answerCharCount.classList.add('hidden-el');
+      yourRevealedAnswer.classList.remove('hidden-el');
+      yourRevealedAnswer.textContent = myAns;
+
+      reactionBar.classList.remove('hidden-el');
+      renderReactionState();
+
+      spectatePill.classList.add('hidden-el');
+      primaryCta.classList.remove('hidden-el');
+      primaryCta.disabled = false;
+      if (gameState.history.length >= MAX_ROUNDS) {
+        primaryCta.textContent = 'Open Vault Archive →';
+      } else {
+        primaryCta.textContent = `Next Question (Round ${gameState.history.length + 1}) →`;
+      }
+    }
+
+    function buildArchiveCardHtml(item) {
+      const reactionHtml = item.reaction
+        ? `<span class="reaction-pill">${escapeHtml(item.reaction)}</span>`
+        : '';
+      return `
+        <article class="archive-card">
+          <div class="archive-card-head">
+            <span class="tier-badge ${tierClass(item.tier)}">${escapeHtml(item.tier)}</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              ${reactionHtml}
+              <span class="archive-round-num tabular">Round ${item.round}/${MAX_ROUNDS}</span>
+            </div>
+          </div>
+          <p class="archive-prompt">${escapeHtml(item.prompt)}</p>
+          <div class="archive-answers">
+            <div class="archive-answer-item">
+              <span class="archive-answer-who">${escapeHtml(item.p1Name)}</span>
+              <span class="archive-answer-copy">${escapeHtml(item.p1Answer)}</span>
+            </div>
+            <div class="archive-answer-item">
+              <span class="archive-answer-who">${escapeHtml(item.p2Name)}</span>
+              <span class="archive-answer-copy">${escapeHtml(item.p2Answer)}</span>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderArchiveView() {
+      const count = gameState.history.length;
+      archiveSub.textContent = `${count}/${MAX_ROUNDS} rounds unlocked`;
+      archiveList.innerHTML = gameState.history.map((item) => buildArchiveCardHtml(item)).join('');
+    }
+
+    // History Drawer
+    historyBtn.addEventListener('click', () => {
+      if (gameState.history.length === 0) return;
+      drawerTitle.textContent = `${gameState.history.length}/${MAX_ROUNDS} Unlocked`;
+      drawerBody.innerHTML = gameState.history
+        .slice()
+        .reverse()
+        .map((item) => buildArchiveCardHtml(item))
+        .join('');
+      historyDrawer.classList.add('open');
+    });
+
+    drawerCloseBtn.addEventListener('click', () => historyDrawer.classList.remove('open'));
+    historyDrawer.addEventListener('click', (e) => {
+      if (e.target === historyDrawer) historyDrawer.classList.remove('open');
+    });
+
+    // -----------------------------------------------------------------
+    // 16:9 Snapshot Canvas Generator (Shared SnapshotRenderer + Fallback)
+    // -----------------------------------------------------------------
+    function wrapCanvasLines(ctx, text, maxWidth, maxLines) {
+      const words = String(text || '').trim().split(/\s+/);
+      const lines = [];
+      let current = '';
+      for (const word of words) {
+        const test = current ? `${current} ${word}` : word;
+        if (ctx.measureText(test).width <= maxWidth) {
+          current = test;
+        } else {
+          if (current) lines.push(current);
+          current = word;
+          if (lines.length === maxLines) break;
+        }
+      }
+      if (current && lines.length < maxLines) lines.push(current);
+      if (lines.length === maxLines && words.length > 0) {
+        const joined = lines.join(' ');
+        if (joined.length < String(text || '').trim().length) {
+          lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + '…';
+        }
+      }
+      return lines;
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function getTierHex(tier) {
+      if (tier === 'Unfiltered') return { text: '#FBBF24', bg: 'rgba(245, 158, 11, 0.16)', border: 'rgba(245, 158, 11, 0.42)' };
+      if (tier === 'Deep Dive') return { text: '#22D3EE', bg: 'rgba(6, 182, 212, 0.16)', border: 'rgba(6, 182, 212, 0.42)' };
+      if (tier === 'Custom') return { text: '#F4F4F5', bg: 'rgba(255, 255, 255, 0.10)', border: 'rgba(255, 255, 255, 0.24)' };
+      return { text: '#34D399', bg: 'rgba(16, 185, 129, 0.16)', border: 'rgba(16, 185, 129, 0.42)' };
+    }
+
+    function buildSnapshotCanvas(info) {
+      if (SharedSnapshotRenderer && typeof SharedSnapshotRenderer.renderMutualUnlock === 'function') {
+        try {
+          const out = SharedSnapshotRenderer.renderMutualUnlock(snapshotCanvas, info);
+          if (out) return out;
+        } catch {}
+      }
+
+      const ctx = snapshotCanvas.getContext('2d');
+      if (!ctx) return snapshotCanvas;
+      const W = 640;
+      const H = 360;
+
+      const bg = ctx.createRadialGradient(W * 0.5, H * 0.3, 24, W * 0.5, H * 0.5, W * 0.72);
+      bg.addColorStop(0, '#161822');
+      bg.addColorStop(1, '#09090B');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      roundRectPath(ctx, 20, 18, W - 40, H - 36, 22);
+      ctx.fillStyle = 'rgba(24, 26, 36, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Header row
+      ctx.fillStyle = '#A1A1AA';
+      ctx.font = '800 13px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('MUTUAL UNLOCK', 44, 48);
+
+      const roundLabel = info.mode === 'completed' ? 'VAULT ARCHIVE • 4/4' : `ROUND ${info.round}/4`;
+      ctx.fillStyle = '#F4F4F5';
+      ctx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(roundLabel, W / 2, 48);
+
+      const tierStyle = getTierHex(info.tier);
+      ctx.fillStyle = info.mode === 'completed' ? '#22D3EE' : tierStyle.text;
+      ctx.font = '800 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(info.mode === 'completed' ? 'UNLOCKED' : String(info.tier || 'WARM-UP').toUpperCase(), W - 44, 48);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(42, 72);
+      ctx.lineTo(W - 42, 72);
+      ctx.stroke();
+
+      if (info.mode === 'completed') {
+        ctx.fillStyle = '#F4F4F5';
+        ctx.font = '700 22px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('4 Questions Unlocked', W / 2, 128);
+
+        ctx.fillStyle = '#A1A1AA';
+        ctx.font = '500 14px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText('Tap to open your full Q&A keepsake archive', W / 2, 162);
+
+        const pillW = 128;
+        const pillGap = 14;
+        const startX = (W - (4 * pillW + 3 * pillGap)) / 2;
+        (info.history || []).slice(0, 4).forEach((item, idx) => {
+          const px = startX + idx * (pillW + pillGap);
+          const py = 216;
+          const tStyle = getTierHex(item.tier);
+          roundRectPath(ctx, px, py, pillW, 64, 14);
+          ctx.fillStyle = tStyle.bg;
+          ctx.fill();
+          ctx.strokeStyle = tStyle.border;
+          ctx.stroke();
+
+          ctx.fillStyle = tStyle.text;
+          ctx.font = '700 11px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`ROUND ${idx + 1}`, px + pillW / 2, py + 22);
+
+          ctx.fillStyle = '#F4F4F5';
+          ctx.font = '600 12px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillText(item.reaction ? `${item.tier} ${item.reaction}` : item.tier, px + pillW / 2, py + 44);
+        });
+      } else {
+        // Pending snapshot — NEVER includes firstAnswer
+        ctx.fillStyle = '#F4F4F5';
+        ctx.font = '700 23px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        const lines = wrapCanvasLines(ctx, info.prompt, W - 110, 3);
+        const lh = 32;
+        const startY = 160 - ((lines.length - 1) * lh) / 2;
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, W / 2, startY + idx * lh);
+        });
+
+        roundRectPath(ctx, 44, 270, 260, 44, 12);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.stroke();
+        ctx.fillStyle = '#F4F4F5';
+        ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`🔒 ${info.firstPlayerName} Locked`, 174, 293);
+
+        roundRectPath(ctx, W - 304, 270, 260, 44, 12);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.stroke();
+        ctx.fillStyle = '#A1A1AA';
+        ctx.fillText(`Awaiting ${info.opponentName}`, W - 174, 293);
+      }
+
+      return snapshotCanvas;
+    }
+
+    // -----------------------------------------------------------------
+    // GameBridge Integration
+    // -----------------------------------------------------------------
+    GameBridge.init({
+      onInit(state) {
+        syncSoundIcons();
+        extractPlayers(state);
+        gameState = normalizeState(state.currentState);
+        isUnlockedReveal = false;
+        revealedEntry = null;
+        pendingCompletedRoundForNextCommit = null;
+        showingArchive = gameState.history.length >= MAX_ROUNDS || state.status === 'completed';
+        activePrompt = null;
+        answerTextarea.value = '';
+        renderUI();
+      },
+
+      onRenderState(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        if (gameState.history.length >= MAX_ROUNDS || state?.status === 'completed') {
+          if (!isUnlockedReveal) showingArchive = true;
+        }
+        renderUI();
+      },
+
+      async onAnimateMove(lastMove) {
+        if (!lastMove || !lastMove.completedRound) return;
+        const entry = lastMove.completedRound;
+
+        replayTierBadge.className = `tier-badge ${tierClass(entry.tier)}`;
+        replayTierBadge.textContent = entry.tier || 'Warm-Up';
+        replayRoundNum.textContent = `Round ${entry.round}/${MAX_ROUNDS}`;
+        replayPromptEl.textContent = entry.prompt;
+        replayAnswersEl.innerHTML = `
+          <div class="archive-answer-item">
+            <span class="archive-answer-who">${escapeHtml(entry.p1Name)}</span>
+            <span class="archive-answer-copy">${escapeHtml(entry.p1Answer)}</span>
+          </div>
+          <div class="archive-answer-item">
+            <span class="archive-answer-who">${escapeHtml(entry.p2Name)}</span>
+            <span class="archive-answer-copy">${escapeHtml(entry.p2Answer)}</span>
+          </div>
+        `;
+
+        replayOverlay.classList.add('open');
+        AudioFX.playVaultUnlock();
+
+        await new Promise((resolve) => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            replayContinueBtn.removeEventListener('click', finish);
+            replayOverlay.classList.remove('open');
+            resolve();
+          };
+
+          replayContinueBtn.addEventListener('click', finish);
+          replayTimerBar.style.transition = 'none';
+          replayTimerBar.style.transform = 'scaleX(1)';
+          void replayTimerBar.offsetWidth;
+          replayTimerBar.style.transition = 'transform 2.8s linear';
+          replayTimerBar.style.transform = 'scaleX(0)';
+          const timer = setTimeout(finish, 2850);
+        });
+      },
+
+      onUnlockControls(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        isUnlockedReveal = false;
+        revealedEntry = null;
+        showingArchive = gameState.history.length >= MAX_ROUNDS || state?.status === 'completed';
+        answerTextarea.value = '';
+        renderUI();
+      },
+
+      onSpectateMode(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        isUnlockedReveal = false;
+        revealedEntry = null;
+        showingArchive = gameState.history.length >= MAX_ROUNDS || state?.status === 'completed';
+        renderUI();
+      }
+    });
+
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'SET_PASS_AND_PLAY') {
+        const enabled = e.data.payload?.enabled !== undefined ? Boolean(e.data.payload.enabled) : true;
+        GameBridge.state.isSolo = enabled;
+        if (enabled && GameBridge.state.status === 'active') {
+          GameBridge.state.myUserId = GameBridge.state.turnUserId || GameBridge.state.players[0];
+          GameBridge.isLocked = false;
+          renderUI();
+        }
+      }
+    });
+  </script>
+</body>
+</html>

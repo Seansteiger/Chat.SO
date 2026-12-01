@@ -320,12 +320,44 @@ export class NotificationService {
     }
   }
 
+  public static async dismissNotificationsForChat(senderId: string) {
+    if (!senderId) return;
+
+    this.notificationsList = this.notificationsList.map((n) =>
+      n.senderId === senderId && !n.read ? { ...n, read: true } : n
+    );
+    this.notifyListeners();
+
+    const unreadCount = this.notificationsList.filter((n) => !n.read).length;
+    this.updateBadge(unreadCount);
+
+    try {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && 'getNotifications' in reg) {
+          const notifs = await reg.getNotifications();
+          const targetTag = `chat-${senderId}`;
+          for (const n of notifs) {
+            if (n.tag === targetTag || (n.data && n.data.senderId === senderId)) {
+              n.close();
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignored
+    }
+  }
+
   public static async notify(
     title: string,
     options?: {
       body?: string;
       tag?: string;
       senderId?: string;
+      conversationId?: string;
+      targetUserId?: string;
+      messageId?: string;
       silent?: boolean;
       onClick?: () => void;
     }
@@ -354,18 +386,39 @@ export class NotificationService {
         if ('serviceWorker' in navigator) {
           const reg = await (navigator.serviceWorker.ready || navigator.serviceWorker.getRegistration());
           if (reg && 'showNotification' in reg) {
-            await (reg as any).showNotification(title, {
+            const swOptions: any = {
               body: options?.body || 'New message on Chat.SO',
               icon: '/icons/icon-192.png',
               badge: '/icons/badge-96.png',
               tag: options?.tag || `chat-${options?.senderId || 'general'}`,
               renotify: true,
               vibrate: options?.silent ? undefined : [200, 100, 200],
+              actions: [
+                {
+                  action: 'reply',
+                  type: 'text',
+                  title: 'Reply',
+                  placeholder: 'Type a reply...',
+                },
+                {
+                  action: 'mark_read',
+                  title: 'Mark as read',
+                },
+              ],
               data: {
-                url: window.location.href,
+                url: options?.senderId ? `/#chat=${options.senderId}` : window.location.href,
                 senderId: options?.senderId,
+                conversationId: options?.conversationId,
+                targetUserId: options?.targetUserId,
+                messageId: options?.messageId,
               },
-            });
+            };
+            try {
+              await (reg as any).showNotification(title, swOptions);
+            } catch {
+              const { actions: _actions, ...fallbackOptions } = swOptions;
+              await (reg as any).showNotification(title, fallbackOptions);
+            }
             return;
           }
         }

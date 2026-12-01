@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserProfile, RegisterInput, LoginInput, UpdateProfileInput } from '@chatso/shared';
 import { api, setAuthToken, getAuthToken, formatConvexUser } from '../services/api.js';
 import { convex, api as convexApi } from '../convex.js';
+import { offlineStore } from '../services/offlineStore.js';
+import { isNetworkOnline } from '../services/offlineSync.js';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -26,28 +28,76 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const hasSameUserProfile = (a: UserProfile | null, b: UserProfile | null): boolean => {
+  if (!a || !b) return a === b;
+  return (
+    a.id === b.id &&
+    a.username === b.username &&
+    a.email === b.email &&
+    a.phoneNumber === b.phoneNumber &&
+    a.displayName === b.displayName &&
+    a.avatarUrl === b.avatarUrl &&
+    a.status === b.status &&
+    a.bio === b.bio &&
+    a.sendReadReceipts === b.sendReadReceipts &&
+    a.sendTypingIndicators === b.sendTypingIndicators &&
+    a.allowCalls === b.allowCalls &&
+    JSON.stringify(a.botUnlocks || {}) === JSON.stringify(b.botUnlocks || {})
+  );
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setTokenState] = useState<string | null>(getAuthToken() || null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
+    let isMounted = true;
     const initAuth = async () => {
       const storedToken = getAuthToken();
       if (storedToken) {
+        const cachedUser = offlineStore.getUser();
+        if (cachedUser && isMounted) {
+          setUser(cachedUser);
+          setIsLoading(false);
+        }
+
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-          const res = await api.getMe();
-          setUser(res.user);
-        } catch {
-          setAuthToken(null);
-          setTokenState(null);
-          setUser(null);
+          const res = await Promise.race([
+            api.getMe(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => reject(new Error('Auth verification timed out')), 6000);
+            }),
+          ]);
+          if (isMounted) {
+            setUser(res.user);
+            offlineStore.saveUser(res.user);
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err || '');
+          const isExplicitAuthFailure =
+            isNetworkOnline() &&
+            (msg.includes('User not found') || msg.includes('Not logged in'));
+          if (!cachedUser && isExplicitAuthFailure && isMounted) {
+            setAuthToken(null);
+            setTokenState(null);
+            setUser(null);
+            offlineStore.saveUser(null);
+          }
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
         }
       }
-      setIsLoading(false);
+      if (isMounted) {
+        setIsLoading(false);
+      }
     };
 
     initAuth();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Reactive subscription on session state: immediately syncs profile updates & handles remote revocation
@@ -59,12 +109,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           const result = watch.localQueryResult();
           if (result === null) {
-            // Session revoked or deleted remotely
-            setAuthToken(null);
-            setTokenState(null);
-            setUser(null);
+            // Session revoked or deleted remotely — only clear when online
+            if (isNetworkOnline()) {
+              setAuthToken(null);
+              setTokenState(null);
+              setUser(null);
+              offlineStore.saveUser(null);
+            }
           } else if (result) {
-            setUser(formatConvexUser(result));
+            const formatted = formatConvexUser(result);
+            setUser((prev) => {
+              if (hasSameUserProfile(prev, formatted)) {
+                return prev;
+              }
+              offlineStore.saveUser(formatted);
+              return formatted;
+            });
           }
         } catch (e) {
           console.error('[useAuth] Error in session watch update:', e);
@@ -85,6 +145,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthToken(res.token);
       setTokenState(res.token);
       setUser(res.user);
+      offlineStore.saveUser(res.user);
     } finally {
       setIsLoading(false);
     }
@@ -97,6 +158,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthToken(res.token);
       setTokenState(res.token);
       setUser(res.user);
+      offlineStore.saveUser(res.user);
     } finally {
       setIsLoading(false);
     }
@@ -118,6 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthToken(res.token);
       setTokenState(res.token);
       setUser(res.user);
+      offlineStore.saveUser(res.user);
     } finally {
       setIsLoading(false);
     }
@@ -130,6 +193,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthToken(res.token);
       setTokenState(res.token);
       setUser(res.user);
+      offlineStore.saveUser(res.user);
     } finally {
       setIsLoading(false);
     }
@@ -146,6 +210,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthToken(res.token);
       setTokenState(res.token);
       setUser(res.user);
+      offlineStore.saveUser(res.user);
     } finally {
       setIsLoading(false);
     }
@@ -156,11 +221,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthToken(null);
     setTokenState(null);
     setUser(null);
+    offlineStore.saveUser(null);
   };
 
   const updateProfile = async (data: UpdateProfileInput) => {
     const res = await api.updateProfile(data);
     setUser(res.user);
+    offlineStore.saveUser(res.user);
   };
 
   return (

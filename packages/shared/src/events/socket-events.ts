@@ -19,6 +19,10 @@ export const SOCKET_EVENTS = {
   CALL_ANSWER: 'call:answer',
   CALL_ICE_CANDIDATE: 'call:ice_candidate',
   CALL_CONNECTED: 'call:connected',
+
+  // Mini-Games
+  GAME_MATCH_UPDATED: 'game:match_updated',
+  GAME_TURN_SUBMIT: 'game:turn_submit',
 } as const;
 
 export type SocketEventName = typeof SOCKET_EVENTS[keyof typeof SOCKET_EVENTS];

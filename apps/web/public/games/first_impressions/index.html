@@ -1,0 +1,2597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>First Impressions vs. Reality</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-base: #0b0c10;
+      --bg-elevated: #12141b;
+      --folder-top: #181a23;
+      --folder-bottom: #111319;
+      --surface-inset: #0d0f14;
+      --surface-hover: rgba(255, 255, 255, 0.06);
+
+      --hairline: rgba(255, 255, 255, 0.085);
+      --hairline-strong: rgba(255, 255, 255, 0.16);
+
+      --text-primary: #f4f4f5;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+
+      /* Purposeful 10% accent: burnished dossier brass + semantic stamps */
+      --brass: #d4a853;
+      --brass-soft: rgba(212, 168, 83, 0.14);
+      --brass-border: rgba(212, 168, 83, 0.38);
+
+      --emerald: #10b981;
+      --emerald-text: #34d399;
+      --emerald-soft: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(16, 185, 129, 0.42);
+
+      --crimson: #ef4444;
+      --crimson-text: #f87171;
+      --crimson-soft: rgba(239, 68, 68, 0.14);
+      --crimson-border: rgba(239, 68, 68, 0.42);
+
+      --radius-folder: 22px;
+      --radius-inner: 12px;
+      --radius-pill: 10px;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #151822 0%, var(--bg-base) 100%);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .is-embedded #sound-btn {
+      display: none !important;
+    }
+
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    /* Main Shell */
+    #app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)) 14px;
+      gap: 10px;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 36px;
+    }
+
+    .player-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      max-width: 31%;
+      transition: opacity 0.18s var(--ease-out);
+    }
+
+    .player-chip.right {
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+
+    .player-chip.inactive {
+      opacity: 0.48;
+    }
+
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+      flex: 0 0 28px;
+      background: linear-gradient(145deg, #272a36, #161820);
+      border: 1px solid var(--hairline-strong);
+      position: relative;
+    }
+
+    .player-chip.is-turn .avatar::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 999px;
+      border: 1.5px solid var(--brass);
+      pointer-events: none;
+    }
+
+    .player-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: -0.01em;
+    }
+
+    .center-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline);
+      flex: 0 0 auto;
+    }
+
+    .step-indicator {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary);
+    }
+
+    .intuition-badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--brass);
+      padding-left: 8px;
+      border-left: 1px solid var(--hairline);
+    }
+
+    .intuition-badge.high {
+      color: var(--emerald-text);
+    }
+
+    .intuition-badge.low {
+      color: var(--crimson-text);
+    }
+
+    .top-right-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: flex-end;
+      min-width: 0;
+      max-width: 34%;
+    }
+
+    .top-right-group .player-chip {
+      max-width: none;
+      flex: 0 1 auto;
+    }
+
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex: 0 0 30px;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Dossier Folder Shell */
+    .dossier-wrapper {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Folder Manila-Style Tab Strip */
+    .folder-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 0 10px;
+      flex: 0 0 auto;
+    }
+
+    .folder-tab {
+      position: relative;
+      height: 32px;
+      border: 1px solid var(--hairline);
+      border-bottom: none;
+      border-radius: 10px 10px 0 0;
+      background: rgba(255, 255, 255, 0.025);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .folder-tab:active {
+      transform: scale(0.98);
+    }
+
+    .folder-tab.active {
+      background: var(--folder-top);
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+      z-index: 2;
+    }
+
+    .folder-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -2px;
+      height: 3px;
+      background: var(--folder-top);
+    }
+
+    .tab-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      flex: 0 0 6px;
+    }
+
+    .tab-dot.partial {
+      background: var(--brass);
+    }
+
+    .tab-dot.done {
+      background: var(--emerald);
+    }
+
+    .tab-dot.clash {
+      background: var(--crimson);
+    }
+
+    /* Main Dossier Folder Card (Outer radius 22px = inner 12px + 10px padding) */
+    .dossier-folder {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--radius-folder);
+      background: linear-gradient(170deg, var(--folder-top) 0%, var(--folder-bottom) 100%);
+      border: 1px solid var(--hairline-strong);
+      box-shadow:
+        0 20px 44px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      transition: transform 0.2s var(--ease-out), opacity 0.2s var(--ease-out);
+    }
+
+    .dossier-folder.unlock-anim {
+      animation: vaultFlip 0.48s var(--ease-out);
+    }
+
+    .dossier-folder.shuffle-anim {
+      animation: folderRiffle 0.34s var(--ease-out);
+    }
+
+    @keyframes vaultFlip {
+      0% { transform: scale(0.95) rotateX(10deg); opacity: 0.45; }
+      100% { transform: scale(1) rotateX(0deg); opacity: 1; }
+    }
+
+    @keyframes folderRiffle {
+      0% { transform: translateX(0) scale(1); opacity: 1; }
+      40% { transform: translateX(-8px) scale(0.985); opacity: 0.72; }
+      100% { transform: translateX(0) scale(1); opacity: 1; }
+    }
+
+    /* Folder Body Scrollable Container */
+    .folder-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+    }
+
+    .folder-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .folder-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+
+    /* Case File Header Row */
+    .case-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .case-code {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--brass);
+    }
+
+    .case-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ghost-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .ghost-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+    }
+
+    .ghost-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .ghost-btn:disabled {
+      opacity: 0.38;
+      cursor: default;
+    }
+
+    .prompt-headline {
+      font-size: 19px;
+      line-height: 1.28;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    /* Redacted Opponent Strip (P2 Entry & Waiting View) */
+    .redacted-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: var(--radius-inner);
+      background: var(--surface-inset);
+      border: 1px solid var(--hairline);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .redacted-mask {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    /* Segmented Switch (Guess vs. Truth) */
+    .segment-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border-radius: var(--radius-inner);
+      background: var(--surface-inset);
+      border: 1px solid var(--hairline);
+      flex: 0 0 auto;
+    }
+
+    .segment-btn {
+      position: relative;
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      min-width: 0;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .segment-btn:active {
+      transform: scale(0.98);
+    }
+
+    .segment-btn.active {
+      background: #1f222e;
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .segment-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .seg-check {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      flex: 0 0 6px;
+    }
+
+    .seg-check.filled {
+      background: var(--emerald);
+    }
+
+    /* Quick-Tap Suggestion Chips */
+    .chips-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .chip-btn {
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: var(--radius-inner);
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1.25;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      transition: transform 0.14s var(--ease-out), background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .chip-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    .chip-btn:active {
+      transform: scale(0.98);
+    }
+
+    .chip-btn.selected {
+      background: var(--brass-soft);
+      border-color: var(--brass-border);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .chip-mark {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      flex: 0 0 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: transparent;
+    }
+
+    .chip-btn.selected .chip-mark {
+      background: var(--brass);
+      border-color: var(--brass);
+      color: #111319;
+    }
+
+    /* Free-Text Input */
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .dossier-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 54px 0 12px;
+      border-radius: var(--radius-inner);
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-inset);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .dossier-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .dossier-input:focus {
+      border-color: var(--brass);
+      background: #0a0b0f;
+    }
+
+    .char-counter {
+      position: absolute;
+      right: 11px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* Draft Preview Summary Strip inside Entry */
+    .entry-pair-summary {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-top: auto;
+      padding-top: 4px;
+    }
+
+    .pair-mini {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--hairline);
+      min-width: 0;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .pair-mini.is-focused {
+      border-color: var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.045);
+    }
+
+    .pair-mini-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pair-mini-val {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pair-mini-val.empty {
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    /* Waiting / Spectate View */
+    .sealed-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sealed-row {
+      padding: 10px 12px;
+      border-radius: var(--radius-inner);
+      background: var(--surface-inset);
+      border: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sealed-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .sealed-row-vals {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .sealed-kv {
+      min-width: 0;
+    }
+
+    .sealed-k {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .sealed-v {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Comparison / Grading Deck */
+    .compare-deck {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .compare-half {
+      padding: 11px;
+      border-radius: var(--radius-inner);
+      background: var(--surface-inset);
+      border: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: border-color 0.16s ease;
+    }
+
+    .compare-half.verdict-spot {
+      border-color: var(--emerald-border);
+    }
+
+    .compare-half.verdict-off {
+      border-color: var(--crimson-border);
+    }
+
+    .compare-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .compare-box {
+      padding: 8px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--hairline);
+      min-width: 0;
+    }
+
+    .compare-box-head {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .compare-box-val {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--text-primary);
+      text-wrap: pretty;
+      word-break: break-word;
+    }
+
+    .stamp-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .stamp-btn {
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: transform 0.14s var(--ease-out), background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .stamp-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .stamp-btn:disabled {
+      cursor: default;
+    }
+
+    .stamp-btn.spot.active {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald-text);
+    }
+
+    .stamp-btn.off.active {
+      background: var(--crimson-soft);
+      border-color: var(--crimson-border);
+      color: var(--crimson-text);
+    }
+
+    .stamp-btn:not(.active):disabled {
+      opacity: 0.35;
+    }
+
+    /* Report Header Banner (Completed / Grading Summary) */
+    .score-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 12px;
+      border-radius: var(--radius-inner);
+      background: var(--surface-inset);
+      border: 1px solid var(--hairline);
+    }
+
+    .score-big {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .score-num {
+      font-size: 26px;
+      line-height: 1;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+    }
+
+    .score-tier {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--brass);
+    }
+
+    .score-splits {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    /* Bottom Dock */
+    .bottom-dock {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nav-arrow-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex: 0 0 46px;
+      transition: transform 0.15s var(--ease-out), background-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .nav-arrow-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+    }
+
+    .nav-arrow-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .nav-arrow-btn:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+
+    .primary-cta {
+      flex: 1 1 auto;
+      height: 46px;
+      padding: 0 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--brass);
+      color: #0e1015;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.15s var(--ease-out), opacity 0.15s ease, background-color 0.15s ease;
+    }
+
+    .primary-cta:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .primary-cta:disabled {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: var(--hairline);
+      color: var(--text-muted);
+      box-shadow: none;
+      cursor: default;
+    }
+
+    .primary-cta.emerald {
+      background: var(--emerald);
+      color: #06140f;
+    }
+
+    .status-dock-pill {
+      width: 100%;
+      height: 44px;
+      border-radius: 14px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    #snapshot-canvas {
+      display: none;
+    }
+
+    @media (max-height: 620px) {
+      .folder-scroll { padding: 11px; gap: 9px; }
+      .prompt-headline { font-size: 17px; }
+      .chip-btn { min-height: 38px; padding: 6px 9px; font-size: 12px; }
+      .dossier-input { height: 40px; }
+      .primary-cta, .nav-arrow-btn { height: 42px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+  <canvas id="snapshot-canvas" width="640" height="360" aria-hidden="true"></canvas>
+
+  <div id="app-shell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="player-chip" id="p1-chip">
+        <div class="avatar" id="p1-avatar">1</div>
+        <span class="player-name" id="p1-name">Player 1</span>
+      </div>
+
+      <div class="center-status">
+        <span class="step-indicator tabular" id="step-indicator">01 / 04</span>
+        <span class="intuition-badge tabular hidden" id="intuition-badge">0%</span>
+      </div>
+
+      <div class="top-right-group">
+        <div class="player-chip right" id="p2-chip">
+          <div class="avatar" id="p2-avatar">2</div>
+          <span class="player-name" id="p2-name">Player 2</span>
+        </div>
+        <button type="button" class="icon-btn" id="sound-btn" aria-label="Toggle Sound">
+          <svg id="icon-sound-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="icon-sound-off" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Dossier Folder -->
+    <main class="dossier-wrapper">
+      <nav class="folder-tabs" id="folder-tabs" aria-label="Case Files">
+        <button type="button" class="folder-tab active tabular" data-idx="0">
+          <span class="tab-dot" id="tab-dot-0"></span>#01
+        </button>
+        <button type="button" class="folder-tab tabular" data-idx="1">
+          <span class="tab-dot" id="tab-dot-1"></span>#02
+        </button>
+        <button type="button" class="folder-tab tabular" data-idx="2">
+          <span class="tab-dot" id="tab-dot-2"></span>#03
+        </button>
+        <button type="button" class="folder-tab tabular" data-idx="3">
+          <span class="tab-dot" id="tab-dot-3"></span>#04
+        </button>
+      </nav>
+
+      <section class="dossier-folder" id="dossier-folder">
+        <div class="folder-scroll" id="folder-scroll">
+          <!-- Dynamically rendered active phase content -->
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Action Dock -->
+    <footer class="bottom-dock" id="bottom-dock"></footer>
+  </div>
+
+  <script type="module">
+    import { GameBridge } from '../shared/GameBridge.js?v=14';
+    import { SoundFX } from '../shared/SoundFX.js?v=14';
+
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+    }
+
+    // -----------------------------------------------------------------
+    // Curated 44-Prompt Spy Dossier Pool (with 4 Quick-Tap Chips Each)
+    // -----------------------------------------------------------------
+    const DOSSIER_POOL = [
+      {
+        id: 'fi_01',
+        label: 'Go-to 11 PM craving',
+        chips: ['Kota / Burger', 'Cereal at midnight', 'Instant noodles', 'Sweet tooth raid']
+      },
+      {
+        id: 'fi_02',
+        label: 'What their friends roast them for',
+        chips: ['Replying 3 days later', 'Always running late', 'Questionable music taste', 'Overthinking everything']
+      },
+      {
+        id: 'fi_03',
+        label: 'Secret comfort movie or series',
+        chips: ['2000s Sitcoms', 'True Crime docs', 'Anime binge', 'Rom-coms in secret']
+      },
+      {
+        id: 'fi_04',
+        label: "Most likely reason they're running late",
+        chips: ['Lost track of time', 'Outfit crisis', 'Stuck in traffic', 'Still in bed']
+      },
+      {
+        id: 'fi_05',
+        label: 'Hidden talent nobody expects',
+        chips: ['Lowkey chef', 'Aux cord DJ', 'Parallel parking pro', 'Human GPS']
+      },
+      {
+        id: 'fi_06',
+        label: 'Role in the group chat',
+        chips: ['Silent lurker', 'Voice note broadcaster', 'Meme supplier', 'The planner']
+      },
+      {
+        id: 'fi_07',
+        label: 'Campus or workday survival fuel',
+        chips: ['Iced coffee', 'Energy drinks', 'Pure adrenaline', '8-hour naps']
+      },
+      {
+        id: 'fi_08',
+        label: 'Biggest everyday pet peeve',
+        chips: ['Slow walkers', 'Loud chewing', 'Dry texters', 'Unannounced calls']
+      },
+      {
+        id: 'fi_09',
+        label: 'First thing they check on their phone at 8 AM',
+        chips: ['Messages & DMs', 'TikTok / Reels', 'Time & hit snooze', 'Bank balance']
+      },
+      {
+        id: 'fi_10',
+        label: 'Go-to excuse for cancelling plans',
+        chips: ['Social battery died', 'Sudden headache', 'Family thing popped up', 'Fell asleep by accident']
+      },
+      {
+        id: 'fi_11',
+        label: 'Vibe in a noisy restaurant',
+        chips: ['Orders the exact usual', 'Samples everyone else’s plate', 'Over-tips the waiter', 'Asks 10 menu questions']
+      },
+      {
+        id: 'fi_12',
+        label: 'What drains their bank account fastest',
+        chips: ['Food delivery fees', 'Impulse online carts', 'Iced drinks & snacks', 'Spontaneous outings']
+      },
+      {
+        id: 'fi_13',
+        label: 'How they act when actually mad',
+        chips: ['Ice-cold silence', 'Overly polite texts', 'Rants to one bestie', 'Needs 20 minutes alone']
+      },
+      {
+        id: 'fi_14',
+        label: 'Unspoken rule they live by',
+        chips: ['Shoes off at the door', 'Never double-text twice', 'Screenshot everything', 'Check reviews before going']
+      },
+      {
+        id: 'fi_15',
+        label: 'How they behave on a road trip',
+        chips: ['Controls the aux cord', 'Asleep in 12 minutes', 'Backseat navigator', 'Snack distributor']
+      },
+      {
+        id: 'fi_16',
+        label: 'Most chaotic habit in their room',
+        chips: ['The laundry chair', '14 half-empty water cups', 'Lights on till 3 AM', 'Zero clutter, military neat']
+      },
+      {
+        id: 'fi_17',
+        label: 'Their toxic trait when texting',
+        chips: ['Reads & forgets to reply', 'Replies in 0.2 seconds', 'Sends 9 short bubbles', 'Vanishes mid-story']
+      },
+      {
+        id: 'fi_18',
+        label: 'Signature karaoke or shower song genre',
+        chips: ['2010s R&B belters', 'Amapiano / Afrobeats', 'Pop throwback anthems', 'Sad indie ballads']
+      },
+      {
+        id: 'fi_19',
+        label: 'What they do with a surprise R2,000 / $100',
+        chips: ['Saves 100% of it', 'Immediate treat-yourself dinner', 'New sneakers or tech', 'Splits it on friends']
+      },
+      {
+        id: 'fi_20',
+        label: 'How they handle a horror movie',
+        chips: ['Covers eyes the whole time', 'Roasts the dumb characters', 'Predicts every jumpscare', 'Refuses to press play']
+      },
+      {
+        id: 'fi_21',
+        label: 'Default Sunday afternoon energy',
+        chips: ['Total couch hibernation', 'Deep-clean reset', 'Meal prep & errands', 'Last-minute hangout']
+      },
+      {
+        id: 'fi_22',
+        label: 'What makes them instantly lose an argument',
+        chips: ['Laughing mid-sentence', 'Forgetting the main point', 'Voice cracking', 'Getting overly dramatic']
+      },
+      {
+        id: 'fi_23',
+        label: 'Weirdest thing in their camera roll',
+        chips: ['Receipts & parking spots', '500 pet photos', 'Unflattering friend candids', 'Screenshots of memes']
+      },
+      {
+        id: 'fi_24',
+        label: 'Most likely reason they get kicked out of a library',
+        chips: ['Laughing too loud', 'Crunching loud snacks', 'Whispering at full volume', 'Phone not on silent']
+      },
+      {
+        id: 'fi_25',
+        label: 'Their browser tab count right now',
+        chips: ['Clean 1 to 3 tabs', '15 to 30 tabs', '80+ open tabs', 'The smiley-face infinity']
+      },
+      {
+        id: 'fi_26',
+        label: 'How they react to a surprise party',
+        chips: ['Genuinely tear up', 'Instantly suspicious', 'Awkward freeze & smile', 'Takes over hosting']
+      },
+      {
+        id: 'fi_27',
+        label: 'Go-to move when a song hits in the car',
+        chips: ['Full steering-wheel concert', 'Head nod & stank face', 'Maxes out volume knob', 'Silent appreciation']
+      },
+      {
+        id: 'fi_28',
+        label: 'What they secretly judge people for',
+        chips: ['Bad tippers', 'Weak playlists', 'Zero spatial awareness', 'Chewing with mouth open']
+      },
+      {
+        id: 'fi_29',
+        label: 'How they pack for a 3-day trip',
+        chips: ['14 outfits just in case', 'One backpack, 10 mins flat', 'Forgets charger every time', 'Color-coded packing cubes']
+      },
+      {
+        id: 'fi_30',
+        label: 'First sign they actually like someone',
+        chips: ['Teases them non-stop', 'Remembers tiny details', 'Suddenly shy & quiet', 'Shares their best memes']
+      },
+      {
+        id: 'fi_31',
+        label: 'What they order at a coffee shop',
+        chips: ['Iced caramel anything', 'Straight black espresso', 'Matcha or chai latte', 'Hot chocolate / tea']
+      },
+      {
+        id: 'fi_32',
+        label: 'Their survival odds in a zombie apocalypse',
+        chips: ['First day casualty', 'Runs the camp logistics', 'Lone wolf survivor', 'Befriends the zombies']
+      },
+      {
+        id: 'fi_33',
+        label: 'Biggest distraction during deep work',
+        chips: ['Group chat drama', 'Random YouTube rabbit hole', 'Kitchen snack breaks', 'Rearranging their desk']
+      },
+      {
+        id: 'fi_34',
+        label: 'How they act at a house party',
+        chips: ['Kitchen deep-talker', 'Hangs with the house pet', 'Owns the aux cord', 'Irish exit by 11:30']
+      },
+      {
+        id: 'fi_35',
+        label: 'Most reliable mood booster',
+        chips: ['Late-night drive', 'Good meal & nap', 'Loud playlist session', 'Venting with a friend']
+      },
+      {
+        id: 'fi_36',
+        label: 'Their biggest green flag in a friendship',
+        chips: ['Always shows up', 'Zero judgment listener', 'Hypes you in every room', 'Remembers birthdays']
+      },
+      {
+        id: 'fi_37',
+        label: 'What happens when they try to cook without a recipe',
+        chips: ['Michelin-level improvisation', 'Smoke alarm goes off', 'Just becomes pasta', 'Orders takeout halfway']
+      },
+      {
+        id: 'fi_38',
+        label: 'Go-to move when walking past an awkward acquaintance',
+        chips: ['Fake phone call', 'Tight-lipped white-person nod', 'Full enthusiastic hug', 'Sudden shoe-tying']
+      },
+      {
+        id: 'fi_39',
+        label: 'Dream superpower for everyday convenience',
+        chips: ['Teleportation (never late)', 'Read minds for 10 mins', 'Pause time for naps', 'Never need sleep']
+      },
+      {
+        id: 'fi_40',
+        label: 'Screen time guilty pleasure',
+        chips: ['Cooking & ASMR reels', 'Sports highlights', 'Celebrity gossip threads', '2 AM Wikipedia spirals']
+      },
+      {
+        id: 'fi_41',
+        label: 'How many alarms it takes to wake them up',
+        chips: ['One alarm, up instantly', '3 alarms spaced 5 mins', '9 alarms + still snoozes', 'Wakes up before the alarm']
+      },
+      {
+        id: 'fi_42',
+        label: 'Most likely reason they stay up past 2 AM',
+        chips: ['One more episode', 'Deep late-night texts', 'Scrolling half asleep', 'Creative burst of energy']
+      },
+      {
+        id: 'fi_43',
+        label: 'What they always bring to a hangout',
+        chips: ['Portable charger', 'Unfiltered commentary', 'Extra snacks', 'A wild story from today']
+      },
+      {
+        id: 'fi_44',
+        label: 'Their honest reaction to small talk',
+        chips: ['Endures it politely', 'Skips straight to deep lore', 'Makes a weird joke', 'Finds the nearest exit']
+      }
+    ];
+
+    // -----------------------------------------------------------------
+    // Safe Web Audio Wrapper (SoundFX + Procedural Fallbacks)
+    // -----------------------------------------------------------------
+    let localCtx = null;
+    function getCtx() {
+      if (!localCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) localCtx = new Ctx();
+      }
+      if (localCtx && localCtx.state === 'suspended') {
+        localCtx.resume().catch(() => {});
+      }
+      return localCtx;
+    }
+
+    const AudioFX = {
+      playTypewriterClick() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playTypewriterClick === 'function') return SoundFX.playTypewriterClick();
+        const ctx = getCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1450 + (Math.random() - 0.5) * 220, now);
+        osc.frequency.exponentialRampToValueAtTime(380, now + 0.014);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.016);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.02);
+      },
+
+      playCardShuffle() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playCardShuffle === 'function') return SoundFX.playCardShuffle();
+        if (typeof SoundFX.playKeyTap === 'function') return SoundFX.playKeyTap();
+      },
+
+      playVaultUnlock() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playVaultUnlock === 'function') return SoundFX.playVaultUnlock();
+        if (typeof SoundFX.playRevealFlip === 'function') SoundFX.playRevealFlip();
+        const ctx = getCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        [330, 440, 659.25].forEach((freq, i) => {
+          const t = now + i * 0.06;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.16, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.26);
+        });
+      },
+
+      playGavelSlam(isSpotOn = true) {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playGavelSlam === 'function') return SoundFX.playGavelSlam();
+        if (typeof SoundFX.playFlagLock === 'function') SoundFX.playFlagLock();
+        const ctx = getCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(isSpotOn ? 587.33 : 196, now + 0.03);
+        osc.frequency.exponentialRampToValueAtTime(isSpotOn ? 880 : 130, now + 0.14);
+        gain.gain.setValueAtTime(0.18, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + 0.03);
+        osc.stop(now + 0.2);
+      },
+
+      playSyncChime() {
+        if (SoundFX.muted) return;
+        if (typeof SoundFX.playSyncChime === 'function') return SoundFX.playSyncChime();
+        if (typeof SoundFX.playChime === 'function') return SoundFX.playChime();
+      }
+    };
+
+    // -----------------------------------------------------------------
+    // SVG Icons (Functional Only — Zero Sparkles)
+    // -----------------------------------------------------------------
+    const ICONS = {
+      shuffle: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>',
+      check: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+      cross: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
+      lock: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>',
+      unlock: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>',
+      prev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="transform:translateX(-1px)" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>',
+      next: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="transform:translateX(1px)" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>'
+    };
+
+    // -----------------------------------------------------------------
+    // DOM References
+    // -----------------------------------------------------------------
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    const snapshotCanvas = document.getElementById('snapshot-canvas');
+
+    const p1Chip = document.getElementById('p1-chip');
+    const p1Avatar = document.getElementById('p1-avatar');
+    const p1NameEl = document.getElementById('p1-name');
+    const p2Chip = document.getElementById('p2-chip');
+    const p2Avatar = document.getElementById('p2-avatar');
+    const p2NameEl = document.getElementById('p2-name');
+    const stepIndicatorEl = document.getElementById('step-indicator');
+    const intuitionBadgeEl = document.getElementById('intuition-badge');
+
+    const soundBtn = document.getElementById('sound-btn');
+    const iconSoundOn = document.getElementById('icon-sound-on');
+    const iconSoundOff = document.getElementById('icon-sound-off');
+
+    const folderTabsEl = document.getElementById('folder-tabs');
+    const tabButtons = Array.from(folderTabsEl.querySelectorAll('.folder-tab'));
+    const dossierFolder = document.getElementById('dossier-folder');
+    const folderScroll = document.getElementById('folder-scroll');
+    const bottomDock = document.getElementById('bottom-dock');
+
+    // -----------------------------------------------------------------
+    // Embedded Sound Toggle
+    // -----------------------------------------------------------------
+    function syncSoundIcons() {
+      iconSoundOn.classList.toggle('hidden', SoundFX.muted);
+      iconSoundOff.classList.toggle('hidden', !SoundFX.muted);
+    }
+
+    soundBtn.addEventListener('click', () => {
+      SoundFX.toggleMute();
+      syncSoundIcons();
+    });
+
+    // -----------------------------------------------------------------
+    // Subtle Geometric Confetti Canvas (Zero Sparkles)
+    // -----------------------------------------------------------------
+    const particles = [];
+    let fxRunning = false;
+
+    function resizeFx() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      fxCanvas.width = Math.floor(window.innerWidth * dpr);
+      fxCanvas.height = Math.floor(window.innerHeight * dpr);
+      fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeFx);
+    resizeFx();
+
+    function spawnRevealBurst() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const palette = ['#d4a853', '#10b981', '#34d399', '#e4e4e7'];
+      for (let i = 0; i < 28; i++) {
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.8;
+        const speed = 3.5 + Math.random() * 5.2;
+        particles.push({
+          x: w * 0.5 + (Math.random() - 0.5) * 80,
+          y: h * 0.36 + (Math.random() - 0.5) * 20,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.2,
+          size: 3.5 + Math.random() * 4,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.22,
+          color: palette[i % palette.length],
+          life: 0,
+          maxLife: 46 + Math.random() * 22
+        });
+      }
+      if (!fxRunning) {
+        fxRunning = true;
+        requestAnimationFrame(tickFx);
+      }
+    }
+
+    function tickFx() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      fxCtx.clearRect(0, 0, w, h);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life++;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.22;
+        p.vx *= 0.985;
+        p.rot += p.vRot;
+        const alpha = Math.max(0, 1 - Math.pow(p.life / p.maxLife, 1.8));
+        fxCtx.save();
+        fxCtx.globalAlpha = alpha;
+        fxCtx.translate(p.x, p.y);
+        fxCtx.rotate(p.rot);
+        fxCtx.fillStyle = p.color;
+        fxCtx.fillRect(-p.size * 0.55, -p.size * 0.28, p.size * 1.1, p.size * 0.56);
+        fxCtx.restore();
+        if (p.life >= p.maxLife) particles.splice(i, 1);
+      }
+      if (particles.length > 0) {
+        requestAnimationFrame(tickFx);
+      } else {
+        fxRunning = false;
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // Player & State Management
+    // -----------------------------------------------------------------
+    let p1Id = 'player_1';
+    let p2Id = 'solo_player_2';
+    let p1Profile = { id: 'player_1', displayName: 'Player 1', initial: '1' };
+    let p2Profile = { id: 'solo_player_2', displayName: 'Player 2', initial: '2' };
+
+    let gameState = createInitialState();
+
+    // Ephemeral UI State
+    let activePromptIdx = 0; // 0..3
+    let activeSegment = 'guess'; // 'guess' | 'truth'
+    let draftByUser = {}; // { [userId]: { guesses: {}, truths: {} } }
+    let localGradingState = null; // Holds interactive 'grading' phase before final commit
+
+    function drawFourPrompts(excludeIds = []) {
+      const excluded = new Set(excludeIds);
+      let candidates = DOSSIER_POOL.filter((p) => !excluded.has(p.id));
+      if (candidates.length < 4) candidates = [...DOSSIER_POOL];
+      // Fisher-Yates shuffle
+      const arr = [...candidates];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr.slice(0, 4).map((p) => ({
+        id: p.id,
+        label: p.label,
+        chips: [...p.chips]
+      }));
+    }
+
+    function createInitialState() {
+      return {
+        phase: 'p1_entry',
+        prompts: drawFourPrompts(),
+        dossiers: {},
+        verdicts: {
+          p1OnP2: {},
+          p2OnP1: {}
+        },
+        intuitionScore: null
+      };
+    }
+
+    function normalizeState(raw) {
+      if (!raw || typeof raw !== 'object') {
+        return createInitialState();
+      }
+      let prompts = null;
+      if (Array.isArray(raw.prompts) && raw.prompts.length === 4) {
+        prompts = raw.prompts.map((p) => ({
+          id: String(p.id),
+          label: String(p.label),
+          chips: Array.isArray(p.chips) ? [...p.chips] : []
+        }));
+      } else if (Array.isArray(raw.promptIds) && raw.promptIds.length === 4) {
+        const resolved = raw.promptIds
+          .map((id) => DOSSIER_POOL.find((p) => p.id === id))
+          .filter(Boolean)
+          .map((p) => ({ id: p.id, label: p.label, chips: [...p.chips] }));
+        if (resolved.length === 4) prompts = resolved;
+      } else if (
+        gameState &&
+        Array.isArray(gameState.prompts) &&
+        gameState.prompts.length === 4 &&
+        (!raw.phase || raw.phase === 'p1_entry') &&
+        (!raw.dossiers || Object.keys(raw.dossiers).length === 0)
+      ) {
+        prompts = gameState.prompts;
+      }
+      if (!prompts) {
+        prompts = drawFourPrompts();
+      }
+
+      const dossiers = {};
+      if (raw.dossiers && typeof raw.dossiers === 'object') {
+        for (const [uid, doc] of Object.entries(raw.dossiers)) {
+          dossiers[uid] = {
+            guesses: doc?.guesses ? { ...doc.guesses } : {},
+            truths: doc?.truths ? { ...doc.truths } : {}
+          };
+        }
+      }
+
+      const verdicts = {
+        p1OnP2: raw.verdicts?.p1OnP2 ? { ...raw.verdicts.p1OnP2 } : {},
+        p2OnP1: raw.verdicts?.p2OnP1 ? { ...raw.verdicts.p2OnP1 } : {}
+      };
+
+      // Support flat `${graderId}_${promptId}` fallback if encountered
+      if (raw.verdicts && !raw.verdicts.p1OnP2 && !raw.verdicts.p2OnP1) {
+        prompts.forEach((p) => {
+          if (typeof raw.verdicts[`${p1Id}_${p.id}`] === 'boolean') {
+            verdicts.p1OnP2[p.id] = raw.verdicts[`${p1Id}_${p.id}`];
+          }
+          if (typeof raw.verdicts[`${p2Id}_${p.id}`] === 'boolean') {
+            verdicts.p2OnP1[p.id] = raw.verdicts[`${p2Id}_${p.id}`];
+          }
+        });
+      }
+
+      return {
+        phase: raw.phase || 'p1_entry',
+        prompts,
+        dossiers,
+        verdicts,
+        intuitionScore: typeof raw.intuitionScore === 'number' ? raw.intuitionScore : null
+      };
+    }
+
+    function extractPlayers(bridgeState) {
+      const players = Array.isArray(bridgeState?.players) ? bridgeState.players : [];
+      p1Id = players[0] || 'player_1';
+      p2Id = players[1] || 'solo_player_2';
+      if (p2Id === p1Id) p2Id = 'solo_player_2';
+
+      const profiles = Array.isArray(bridgeState?.playerProfiles) ? bridgeState.playerProfiles : [];
+      const prof1 = profiles.find((p) => p?.id === p1Id) || profiles[0];
+      const prof2 = profiles.find((p) => p?.id === p2Id) || (profiles[1]?.id !== p1Id ? profiles[1] : null);
+
+      const d1 = prof1?.displayName || prof1?.username || 'Player 1';
+      const d2 = prof2?.displayName || prof2?.username || 'Player 2';
+
+      p1Profile = { id: p1Id, displayName: d1, initial: d1.trim().charAt(0).toUpperCase() || '1' };
+      p2Profile = { id: p2Id, displayName: d2, initial: d2.trim().charAt(0).toUpperCase() || '2' };
+    }
+
+    function getActiveUserId() {
+      if (GameBridge.state.isSolo || GameBridge.passAndPlay) {
+        return GameBridge.state.turnUserId || GameBridge.state.myUserId || p1Id;
+      }
+      return GameBridge.state.myUserId || p1Id;
+    }
+
+    function getDisplayState() {
+      return localGradingState || gameState;
+    }
+
+    function getPlayerLabel(uid) {
+      if (uid === p1Id) return p1Profile.displayName;
+      if (uid === p2Id) return p2Profile.displayName;
+      return 'Player';
+    }
+
+    function getOpponentLabel(uid) {
+      return uid === p1Id ? p2Profile.displayName : p1Profile.displayName;
+    }
+
+    function isMyTurnNow() {
+      const st = getDisplayState();
+      if (GameBridge.state.status === 'completed' || st.phase === 'completed') return false;
+      return Boolean(
+        GameBridge.state.isSolo ||
+        GameBridge.passAndPlay ||
+        GameBridge.state.myUserId === GameBridge.state.turnUserId
+      );
+    }
+
+    // -----------------------------------------------------------------
+    // Local Draft Persistence & Helpers
+    // -----------------------------------------------------------------
+    function getDraft(uid) {
+      if (!draftByUser[uid]) {
+        let restored = null;
+        try {
+          const matchKey = GameBridge.state.matchId || 'local';
+          const raw = localStorage.getItem(`fi_draft_${matchKey}_${uid}`);
+          if (raw) restored = JSON.parse(raw);
+        } catch {}
+        draftByUser[uid] = {
+          guesses: restored?.guesses ? { ...restored.guesses } : {},
+          truths: restored?.truths ? { ...restored.truths } : {}
+        };
+      }
+      return draftByUser[uid];
+    }
+
+    function saveDraft(uid) {
+      try {
+        const matchKey = GameBridge.state.matchId || 'local';
+        localStorage.setItem(`fi_draft_${matchKey}_${uid}`, JSON.stringify(getDraft(uid)));
+      } catch {}
+    }
+
+    function clearDraft(uid) {
+      delete draftByUser[uid];
+      try {
+        const matchKey = GameBridge.state.matchId || 'local';
+        localStorage.removeItem(`fi_draft_${matchKey}_${uid}`);
+      } catch {}
+    }
+
+    function hasAnyDraftInput(uid) {
+      const d = getDraft(uid);
+      const st = getDisplayState();
+      return st.prompts.some((p) => Boolean((d.guesses[p.id] || '').trim() || (d.truths[p.id] || '').trim()));
+    }
+
+    function isPromptFilled(draft, promptId) {
+      return Boolean((draft.guesses[promptId] || '').trim() && (draft.truths[promptId] || '').trim());
+    }
+
+    function countCompletedPrompts(draft, prompts) {
+      return prompts.filter((p) => isPromptFilled(draft, p.id)).length;
+    }
+
+    function allPromptsFilled(draft, prompts) {
+      return countCompletedPrompts(draft, prompts) === prompts.length;
+    }
+
+    // -----------------------------------------------------------------
+    // Smart Auto-Grading & Score Calculation
+    // -----------------------------------------------------------------
+    function normalizeText(str) {
+      return String(str || '')
+        .toLowerCase()
+        .replace(/['’]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\b(the|a|an|and|or|to|of|in|on|at|for|with|is|its)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function autoGradeMatch(guess, truth) {
+      const a = normalizeText(guess);
+      const b = normalizeText(truth);
+      if (!a || !b) return false;
+      if (a === b) return true;
+      if ((a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b))) return true;
+      const wordsA = new Set(a.split(' ').filter((w) => w.length > 2));
+      const wordsB = new Set(b.split(' ').filter((w) => w.length > 2));
+      if (wordsA.size === 0 || wordsB.size === 0) return false;
+      let overlap = 0;
+      wordsA.forEach((w) => {
+        if (wordsB.has(w)) overlap++;
+      });
+      const ratio = overlap / Math.max(wordsA.size, wordsB.size);
+      return ratio >= 0.6;
+    }
+
+    function computeScores(st) {
+      let p1Hits = 0;
+      let p2Hits = 0;
+      st.prompts.forEach((p) => {
+        if (st.verdicts?.p1OnP2?.[p.id]) p1Hits++;
+        if (st.verdicts?.p2OnP1?.[p.id]) p2Hits++;
+      });
+      const total = p1Hits + p2Hits;
+      const pct = Math.round((total / 8) * 100);
+      return { p1Hits, p2Hits, total, pct };
+    }
+
+    function getIntuitionTier(pct) {
+      if (pct >= 88) return 'Mind Readers';
+      if (pct >= 63) return 'Sharp Instinct';
+      if (pct >= 38) return 'Mixed Signals';
+      return 'Wildly Off-Script';
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // -----------------------------------------------------------------
+    // Rendering: Top Bar & Folder Tabs
+    // -----------------------------------------------------------------
+    function renderTopBar() {
+      const st = getDisplayState();
+      const canPlay = isMyTurnNow();
+      const activeTurnId = GameBridge.state.turnUserId || p1Id;
+      const done = st.phase === 'grading' || st.phase === 'completed';
+
+      p1Avatar.textContent = p1Profile.initial;
+      p2Avatar.textContent = p2Profile.initial;
+
+      const isRemote = !GameBridge.state.isSolo && !GameBridge.passAndPlay;
+      p1NameEl.textContent = isRemote && GameBridge.state.myUserId === p1Id ? 'You' : p1Profile.displayName;
+      p2NameEl.textContent = isRemote && GameBridge.state.myUserId === p2Id ? 'You' : p2Profile.displayName;
+
+      p1Chip.classList.toggle('is-turn', !done && activeTurnId === p1Id);
+      p2Chip.classList.toggle('is-turn', !done && activeTurnId === p2Id);
+      p1Chip.classList.toggle('inactive', !done && activeTurnId !== p1Id);
+      p2Chip.classList.toggle('inactive', !done && activeTurnId !== p2Id);
+
+      stepIndicatorEl.textContent = `0${activePromptIdx + 1} / 04`;
+
+      if (done) {
+        const { pct } = computeScores(st);
+        intuitionBadgeEl.textContent = `${pct}%`;
+        intuitionBadgeEl.classList.remove('hidden', 'high', 'low');
+        if (pct >= 63) intuitionBadgeEl.classList.add('high');
+        else if (pct < 38) intuitionBadgeEl.classList.add('low');
+      } else {
+        intuitionBadgeEl.classList.add('hidden');
+      }
+
+      // Folder Tab Dots
+      const uid = getActiveUserId();
+      const draft = getDraft(uid);
+
+      tabButtons.forEach((btn, idx) => {
+        btn.classList.toggle('active', idx === activePromptIdx);
+        const dot = document.getElementById(`tab-dot-${idx}`);
+        const prompt = st.prompts[idx];
+        dot.className = 'tab-dot';
+        if (!prompt) return;
+
+        if (done) {
+          const hit1 = Boolean(st.verdicts?.p1OnP2?.[prompt.id]);
+          const hit2 = Boolean(st.verdicts?.p2OnP1?.[prompt.id]);
+          if (hit1 && hit2) dot.classList.add('done');
+          else if (hit1 || hit2) dot.classList.add('partial');
+          else dot.classList.add('clash');
+        } else if (canPlay) {
+          const g = Boolean((draft.guesses[prompt.id] || '').trim());
+          const t = Boolean((draft.truths[prompt.id] || '').trim());
+          if (g && t) dot.classList.add('done');
+          else if (g || t) dot.classList.add('partial');
+        } else {
+          const p1Doc = st.dossiers?.[p1Id];
+          if (p1Doc && (p1Doc.guesses?.[prompt.id] || p1Doc.truths?.[prompt.id])) {
+            dot.classList.add('done');
+          }
+        }
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Rendering: Main Folder & Bottom Dock
+    // -----------------------------------------------------------------
+    function renderUI() {
+      const st = getDisplayState();
+      renderTopBar();
+
+      if (st.phase === 'grading' || st.phase === 'completed') {
+        renderCompareOrReport(st);
+        return;
+      }
+
+      const canPlay = isMyTurnNow();
+      if (!canPlay) {
+        renderSpectateView(st);
+        return;
+      }
+
+      renderEntryView(st);
+    }
+
+    function renderEntryView(st) {
+      const uid = getActiveUserId();
+      const draft = getDraft(uid);
+      const prompt = st.prompts[activePromptIdx] || st.prompts[0];
+      const oppName = getOpponentLabel(uid);
+      const activeVal = activeSegment === 'guess'
+        ? (draft.guesses[prompt.id] || '')
+        : (draft.truths[prompt.id] || '');
+      const guessVal = (draft.guesses[prompt.id] || '').trim();
+      const truthVal = (draft.truths[prompt.id] || '').trim();
+
+      const canShuffle = st.phase === 'p1_entry' && !hasAnyDraftInput(uid);
+      const isP2 = st.phase === 'p2_entry';
+      const p1Name = p1Profile.displayName;
+
+      folderScroll.innerHTML = `
+        <div class="case-head">
+          <span class="case-code mono">CASE FILE #0${activePromptIdx + 1}</span>
+          <div class="case-actions">
+            ${st.phase === 'p1_entry' ? `
+              <button type="button" class="ghost-btn" id="swap-prompts-btn" ${canShuffle ? '' : 'disabled'}>
+                ${ICONS.shuffle} Swap Prompts
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        <h1 class="prompt-headline">${escapeHtml(prompt.label)}</h1>
+
+        ${isP2 ? `
+          <div class="redacted-bar">
+            <span>${escapeHtml(p1Name)} sealed</span>
+            <span class="redacted-mask">████████████</span>
+          </div>
+        ` : ''}
+
+        <div class="segment-switch" role="tablist">
+          <button type="button" class="segment-btn ${activeSegment === 'guess' ? 'active' : ''}" data-seg="guess" role="tab" aria-selected="${activeSegment === 'guess'}">
+            <span class="seg-check ${guessVal ? 'filled' : ''}"></span>
+            <span class="segment-label">Guess · ${escapeHtml(oppName)}</span>
+          </button>
+          <button type="button" class="segment-btn ${activeSegment === 'truth' ? 'active' : ''}" data-seg="truth" role="tab" aria-selected="${activeSegment === 'truth'}">
+            <span class="seg-check ${truthVal ? 'filled' : ''}"></span>
+            <span class="segment-label">My Truth</span>
+          </button>
+        </div>
+
+        <div class="chips-grid" id="chips-grid">
+          ${prompt.chips.map((chip) => {
+            const isSel = activeVal.trim() === chip;
+            return `
+              <button type="button" class="chip-btn ${isSel ? 'selected' : ''}" data-chip="${escapeHtml(chip)}">
+                <span>${escapeHtml(chip)}</span>
+                <span class="chip-mark">${ICONS.check}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="input-wrap">
+          <input
+            type="text"
+            class="dossier-input"
+            id="dossier-input"
+            maxlength="65"
+            autocomplete="off"
+            placeholder="${activeSegment === 'guess' ? `What would ${escapeHtml(oppName)} pick?` : 'Your real answer...'}"
+            value="${escapeHtml(activeVal)}"
+          />
+          <span class="char-counter mono" id="char-counter">${activeVal.length}/65</span>
+        </div>
+
+        <div class="entry-pair-summary">
+          <div class="pair-mini ${activeSegment === 'guess' ? 'is-focused' : ''}" data-jump-seg="guess">
+            <div class="pair-mini-label">Guess · ${escapeHtml(oppName)}</div>
+            <div class="pair-mini-val ${guessVal ? '' : 'empty'}">${guessVal ? escapeHtml(guessVal) : 'Empty'}</div>
+          </div>
+          <div class="pair-mini ${activeSegment === 'truth' ? 'is-focused' : ''}" data-jump-seg="truth">
+            <div class="pair-mini-label">Truth · You</div>
+            <div class="pair-mini-val ${truthVal ? '' : 'empty'}">${truthVal ? escapeHtml(truthVal) : 'Empty'}</div>
+          </div>
+        </div>
+      `;
+
+      // Bind entry interactions
+      const swapBtn = document.getElementById('swap-prompts-btn');
+      if (swapBtn) {
+        swapBtn.addEventListener('click', () => {
+          if (!canShuffle) return;
+          AudioFX.playCardShuffle();
+          dossierFolder.classList.remove('shuffle-anim');
+          void dossierFolder.offsetWidth;
+          dossierFolder.classList.add('shuffle-anim');
+          const exclude = gameState.prompts.map((p) => p.id);
+          gameState.prompts = drawFourPrompts(exclude);
+          renderUI();
+        });
+      }
+
+      folderScroll.querySelectorAll('[data-seg]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeSegment = btn.getAttribute('data-seg');
+          AudioFX.playTypewriterClick();
+          renderUI();
+        });
+      });
+
+      folderScroll.querySelectorAll('[data-jump-seg]').forEach((box) => {
+        box.addEventListener('click', () => {
+          const targetSeg = box.getAttribute('data-jump-seg');
+          if (targetSeg && targetSeg !== activeSegment) {
+            activeSegment = targetSeg;
+            AudioFX.playTypewriterClick();
+            renderUI();
+          }
+        });
+      });
+
+      const chipsGrid = document.getElementById('chips-grid');
+      chipsGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.chip-btn');
+        if (!btn) return;
+        const val = btn.getAttribute('data-chip') || '';
+        const d = getDraft(uid);
+        const bucket = activeSegment === 'guess' ? d.guesses : d.truths;
+        if (bucket[prompt.id] === val) {
+          bucket[prompt.id] = '';
+        } else {
+          bucket[prompt.id] = val.slice(0, 65);
+        }
+        AudioFX.playTypewriterClick();
+        saveDraft(uid);
+
+        // Smooth ergonomics: auto-advance from Guess -> Truth once Guess is tapped & Truth is empty
+        if (bucket[prompt.id] && activeSegment === 'guess' && !(d.truths[prompt.id] || '').trim()) {
+          activeSegment = 'truth';
+        }
+        renderUI();
+      });
+
+      const inputEl = document.getElementById('dossier-input');
+      const counterEl = document.getElementById('char-counter');
+      inputEl.addEventListener('input', (e) => {
+        const val = e.target.value.slice(0, 65);
+        const d = getDraft(uid);
+        const bucket = activeSegment === 'guess' ? d.guesses : d.truths;
+        bucket[prompt.id] = val;
+        counterEl.textContent = `${val.length}/65`;
+        AudioFX.playTypewriterClick();
+        saveDraft(uid);
+
+        // Sync swap button, chips highlight, pair summary & dock without losing focus
+        const swap = document.getElementById('swap-prompts-btn');
+        if (swap) swap.disabled = hasAnyDraftInput(uid);
+
+        chipsGrid.querySelectorAll('.chip-btn').forEach((cBtn) => {
+          cBtn.classList.toggle('selected', val.trim() === cBtn.getAttribute('data-chip'));
+        });
+
+        const miniBoxes = folderScroll.querySelectorAll('.pair-mini-val');
+        const targetMini = activeSegment === 'guess' ? miniBoxes[0] : miniBoxes[1];
+        if (targetMini) {
+          const trimmed = val.trim();
+          targetMini.textContent = trimmed || 'Empty';
+          targetMini.classList.toggle('empty', !trimmed);
+        }
+
+        const segCheck = folderScroll.querySelector(`.segment-btn[data-seg="${activeSegment}"] .seg-check`);
+        if (segCheck) segCheck.classList.toggle('filled', Boolean(val.trim()));
+
+        renderTopBar();
+        renderEntryDock(st, uid);
+      });
+
+      renderEntryDock(st, uid);
+    }
+
+    function renderEntryDock(st, uid) {
+      const draft = getDraft(uid);
+      const ready = allPromptsFilled(draft, st.prompts);
+      const doneCount = countCompletedPrompts(draft, st.prompts);
+      const ctaLabel = st.phase === 'p2_entry'
+        ? (ready ? `${ICONS.unlock} Unlock & Compare Dossiers` : `Complete Files (${doneCount}/4)`)
+        : (ready ? `${ICONS.lock} Seal Dossier` : `Seal Dossier (${doneCount}/4)`);
+
+      bottomDock.innerHTML = `
+        <button type="button" class="nav-arrow-btn" id="prev-file-btn" ${activePromptIdx === 0 ? 'disabled' : ''} aria-label="Previous File">
+          ${ICONS.prev}
+        </button>
+        <button type="button" class="primary-cta tabular ${ready && st.phase === 'p2_entry' ? 'emerald' : ''}" id="seal-cta-btn" ${ready ? '' : 'disabled'}>
+          ${ctaLabel}
+        </button>
+        <button type="button" class="nav-arrow-btn" id="next-file-btn" ${activePromptIdx === 3 ? 'disabled' : ''} aria-label="Next File">
+          ${ICONS.next}
+        </button>
+      `;
+
+      document.getElementById('prev-file-btn').addEventListener('click', () => {
+        if (activePromptIdx > 0) {
+          activePromptIdx--;
+          AudioFX.playTypewriterClick();
+          renderUI();
+        }
+      });
+
+      document.getElementById('next-file-btn').addEventListener('click', () => {
+        if (activePromptIdx < 3) {
+          activePromptIdx++;
+          AudioFX.playTypewriterClick();
+          renderUI();
+        }
+      });
+
+      document.getElementById('seal-cta-btn').addEventListener('click', () => {
+        if (!ready) return;
+        if (st.phase === 'p1_entry') {
+          commitP1Dossier(uid);
+        } else {
+          unlockAndCompareP2(uid);
+        }
+      });
+    }
+
+    function renderSpectateView(st) {
+      const p1Doc = st.dossiers?.[p1Id] || { guesses: {}, truths: {} };
+      const activeTurnId = GameBridge.state.turnUserId || p2Id;
+      const waiterName = getPlayerLabel(activeTurnId);
+      const isMineSealed = GameBridge.state.myUserId === p1Id;
+
+      folderScroll.innerHTML = `
+        <div class="case-head">
+          <span class="case-code mono">DOSSIER SEALED</span>
+          <span class="redacted-mask">AWAITING DECRYPT</span>
+        </div>
+
+        <h1 class="prompt-headline">${isMineSealed ? `Your dossier is locked. Waiting on ${escapeHtml(waiterName)}.` : `Waiting on ${escapeHtml(waiterName)}.`}</h1>
+
+        <div class="sealed-list">
+          ${st.prompts.map((p, idx) => {
+            const g = isMineSealed ? (p1Doc.guesses?.[p.id] || '—') : '████████████';
+            const t = isMineSealed ? (p1Doc.truths?.[p.id] || '—') : '████████████';
+            return `
+              <div class="sealed-row">
+                <div class="sealed-row-top">
+                  <span>${escapeHtml(p.label)}</span>
+                  <span class="mono" style="font-size:10.5px;color:var(--text-muted)">#0${idx + 1}</span>
+                </div>
+                <div class="sealed-row-vals">
+                  <div class="sealed-kv">
+                    <span class="sealed-k">Guess · ${escapeHtml(p2Profile.displayName)}</span>
+                    <span class="sealed-v">${escapeHtml(g)}</span>
+                  </div>
+                  <div class="sealed-kv">
+                    <span class="sealed-k">Truth · ${escapeHtml(p1Profile.displayName)}</span>
+                    <span class="sealed-v">${escapeHtml(t)}</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      bottomDock.innerHTML = `
+        <div class="status-dock-pill">
+          ${ICONS.lock} Waiting for ${escapeHtml(waiterName)} to unlock
+        </div>
+      `;
+    }
+
+    function renderCompareOrReport(st) {
+      const prompt = st.prompts[activePromptIdx] || st.prompts[0];
+      const p1Doc = st.dossiers?.[p1Id] || { guesses: {}, truths: {} };
+      const p2Doc = st.dossiers?.[p2Id] || { guesses: {}, truths: {} };
+      const isGrading = st.phase === 'grading' && Boolean(localGradingState);
+
+      const p1GuessP2 = p1Doc.guesses?.[prompt.id] || '—';
+      const p2Truth = p2Doc.truths?.[prompt.id] || '—';
+      const p2GuessP1 = p2Doc.guesses?.[prompt.id] || '—';
+      const p1Truth = p1Doc.truths?.[prompt.id] || '—';
+
+      const v1 = Boolean(st.verdicts?.p1OnP2?.[prompt.id]);
+      const v2 = Boolean(st.verdicts?.p2OnP1?.[prompt.id]);
+      const { p1Hits, p2Hits, pct } = computeScores(st);
+      const tier = getIntuitionTier(pct);
+
+      folderScroll.innerHTML = `
+        <div class="score-banner">
+          <div class="score-big">
+            <span class="score-num tabular">${pct}%</span>
+            <span class="score-tier">${escapeHtml(tier)}</span>
+          </div>
+          <div class="score-splits tabular">
+            <span>${escapeHtml(p1Profile.displayName)}: ${p1Hits}/4</span>
+            <span>${escapeHtml(p2Profile.displayName)}: ${p2Hits}/4</span>
+          </div>
+        </div>
+
+        <div class="case-head">
+          <span class="case-code mono">CASE FILE #0${activePromptIdx + 1}</span>
+          <span class="mono" style="font-size:10.5px;color:var(--text-muted)">${isGrading ? 'TAP STAMP TO ADJUST' : 'FINAL RECORD'}</span>
+        </div>
+
+        <h1 class="prompt-headline">${escapeHtml(prompt.label)}</h1>
+
+        <div class="compare-deck">
+          <!-- Top Half: P1 guessed about P2 vs P2 actual Truth -->
+          <div class="compare-half ${v1 ? 'verdict-spot' : 'verdict-off'}">
+            <div class="compare-cols">
+              <div class="compare-box">
+                <div class="compare-box-head">${escapeHtml(p1Profile.displayName)} guessed</div>
+                <div class="compare-box-val">${escapeHtml(p1GuessP2)}</div>
+              </div>
+              <div class="compare-box">
+                <div class="compare-box-head">${escapeHtml(p2Profile.displayName)}'s truth</div>
+                <div class="compare-box-val">${escapeHtml(p2Truth)}</div>
+              </div>
+            </div>
+            <div class="stamp-row">
+              <button type="button" class="stamp-btn spot ${v1 ? 'active' : ''}" data-grader="p1OnP2" data-val="true" ${isGrading ? '' : 'disabled'}>
+                ${ICONS.check} Spot On
+              </button>
+              <button type="button" class="stamp-btn off ${!v1 ? 'active' : ''}" data-grader="p1OnP2" data-val="false" ${isGrading ? '' : 'disabled'}>
+                ${ICONS.cross} Way Off
+              </button>
+            </div>
+          </div>
+
+          <!-- Bottom Half: P2 guessed about P1 vs P1 actual Truth -->
+          <div class="compare-half ${v2 ? 'verdict-spot' : 'verdict-off'}">
+            <div class="compare-cols">
+              <div class="compare-box">
+                <div class="compare-box-head">${escapeHtml(p2Profile.displayName)} guessed</div>
+                <div class="compare-box-val">${escapeHtml(p2GuessP1)}</div>
+              </div>
+              <div class="compare-box">
+                <div class="compare-box-head">${escapeHtml(p1Profile.displayName)}'s truth</div>
+                <div class="compare-box-val">${escapeHtml(p1Truth)}</div>
+              </div>
+            </div>
+            <div class="stamp-row">
+              <button type="button" class="stamp-btn spot ${v2 ? 'active' : ''}" data-grader="p2OnP1" data-val="true" ${isGrading ? '' : 'disabled'}>
+                ${ICONS.check} Spot On
+              </button>
+              <button type="button" class="stamp-btn off ${!v2 ? 'active' : ''}" data-grader="p2OnP1" data-val="false" ${isGrading ? '' : 'disabled'}>
+                ${ICONS.cross} Way Off
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      if (isGrading) {
+        folderScroll.querySelectorAll('.stamp-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const bucketKey = btn.getAttribute('data-grader');
+            const val = btn.getAttribute('data-val') === 'true';
+            if (!localGradingState.verdicts[bucketKey]) return;
+            localGradingState.verdicts[bucketKey][prompt.id] = val;
+            localGradingState.intuitionScore = computeScores(localGradingState).pct;
+            AudioFX.playGavelSlam(val);
+            renderUI();
+          });
+        });
+      }
+
+      bottomDock.innerHTML = `
+        <button type="button" class="nav-arrow-btn" id="prev-file-btn" ${activePromptIdx === 0 ? 'disabled' : ''} aria-label="Previous File">
+          ${ICONS.prev}
+        </button>
+        ${isGrading ? `
+          <button type="button" class="primary-cta emerald" id="finalize-btn">
+            Finalize Dossier Report
+          </button>
+        ` : `
+          <div class="status-dock-pill tabular">
+            Dossier Closed · ${pct}% Intuition
+          </div>
+        `}
+        <button type="button" class="nav-arrow-btn" id="next-file-btn" ${activePromptIdx === 3 ? 'disabled' : ''} aria-label="Next File">
+          ${ICONS.next}
+        </button>
+      `;
+
+      document.getElementById('prev-file-btn').addEventListener('click', () => {
+        if (activePromptIdx > 0) {
+          activePromptIdx--;
+          AudioFX.playTypewriterClick();
+          renderUI();
+        }
+      });
+
+      document.getElementById('next-file-btn').addEventListener('click', () => {
+        if (activePromptIdx < 3) {
+          activePromptIdx++;
+          AudioFX.playTypewriterClick();
+          renderUI();
+        }
+      });
+
+      const finalizeBtn = document.getElementById('finalize-btn');
+      if (finalizeBtn) {
+        finalizeBtn.addEventListener('click', finalizeDossierReport);
+      }
+    }
+
+    // Folder tab clicks
+    folderTabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.folder-tab');
+      if (!btn) return;
+      const idx = Number(btn.getAttribute('data-idx'));
+      if (!Number.isNaN(idx) && idx !== activePromptIdx) {
+        activePromptIdx = idx;
+        AudioFX.playTypewriterClick();
+        renderUI();
+      }
+    });
+
+    // -----------------------------------------------------------------
+    // Turn Transitions & Commits
+    // -----------------------------------------------------------------
+    function commitP1Dossier(uid) {
+      const draft = getDraft(uid);
+      const nextState = {
+        phase: 'p2_entry',
+        prompts: gameState.prompts.map((p) => ({ ...p, chips: [...p.chips] })),
+        dossiers: {
+          ...gameState.dossiers,
+          [uid]: {
+            guesses: { ...draft.guesses },
+            truths: { ...draft.truths }
+          }
+        },
+        verdicts: {
+          p1OnP2: {},
+          p2OnP1: {}
+        },
+        intuitionScore: null
+      };
+
+      AudioFX.playGavelSlam(true);
+      clearDraft(uid);
+      gameState = nextState;
+      activePromptIdx = 0;
+      activeSegment = 'guess';
+
+      const oppId = uid === p1Id ? p2Id : p1Id;
+      drawSnapshotCanvas({ mode: 'sealed', state: nextState });
+
+      GameBridge.commitTurn({
+        lastMove: { type: 'SEAL_P1_DOSSIER', playerId: uid },
+        currentState: nextState,
+        nextTurnUserId: oppId,
+        status: 'active',
+        winnerId: null,
+        canvas: snapshotCanvas
+      });
+    }
+
+    function unlockAndCompareP2(uid) {
+      const draft = getDraft(uid);
+      const p1Doc = gameState.dossiers?.[p1Id] || { guesses: {}, truths: {} };
+      const p2Doc = {
+        guesses: { ...draft.guesses },
+        truths: { ...draft.truths }
+      };
+
+      const p1OnP2 = {};
+      const p2OnP1 = {};
+      gameState.prompts.forEach((p) => {
+        p1OnP2[p.id] = autoGradeMatch(p1Doc.guesses?.[p.id], p2Doc.truths?.[p.id]);
+        p2OnP1[p.id] = autoGradeMatch(p2Doc.guesses?.[p.id], p1Doc.truths?.[p.id]);
+      });
+
+      const gradingState = {
+        phase: 'grading',
+        prompts: gameState.prompts.map((p) => ({ ...p, chips: [...p.chips] })),
+        dossiers: {
+          ...gameState.dossiers,
+          [p1Id]: p1Doc,
+          [uid]: p2Doc
+        },
+        verdicts: { p1OnP2, p2OnP1 },
+        intuitionScore: 0
+      };
+      gradingState.intuitionScore = computeScores(gradingState).pct;
+
+      localGradingState = gradingState;
+      activePromptIdx = 0;
+
+      AudioFX.playVaultUnlock();
+      spawnRevealBurst();
+      dossierFolder.classList.remove('unlock-anim');
+      void dossierFolder.offsetWidth;
+      dossierFolder.classList.add('unlock-anim');
+
+      renderUI();
+    }
+
+    function finalizeDossierReport() {
+      if (!localGradingState) return;
+      const activeId = getActiveUserId();
+      const { p1Hits, p2Hits, pct } = computeScores(localGradingState);
+
+      const finalState = {
+        phase: 'completed',
+        prompts: localGradingState.prompts,
+        dossiers: localGradingState.dossiers,
+        verdicts: localGradingState.verdicts,
+        intuitionScore: pct
+      };
+
+      const winnerId = p1Hits > p2Hits ? p1Id : p2Hits > p1Hits ? p2Id : 'draw';
+      const oppId = activeId === p1Id ? p2Id : p1Id;
+
+      clearDraft(activeId);
+      localGradingState = null;
+      gameState = finalState;
+
+      AudioFX.playSyncChime();
+      drawSnapshotCanvas({ mode: 'completed', state: finalState });
+
+      GameBridge.commitTurn({
+        lastMove: { type: 'FINALIZE_DOSSIER', intuitionScore: pct },
+        currentState: finalState,
+        nextTurnUserId: oppId,
+        status: 'completed',
+        winnerId,
+        canvas: snapshotCanvas
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // 16:9 Snapshot Canvas Generator (640x360)
+    // -----------------------------------------------------------------
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function truncateText(ctx, text, maxW) {
+      const s = String(text || '');
+      if (ctx.measureText(s).width <= maxW) return s;
+      let out = s;
+      while (out.length > 3 && ctx.measureText(out + '…').width > maxW) {
+        out = out.slice(0, -1);
+      }
+      return out + '…';
+    }
+
+    function drawSnapshotCanvas({ mode, state }) {
+      const ctx = snapshotCanvas.getContext('2d');
+      if (!ctx) return;
+      const W = 640;
+      const H = 360;
+
+      const bg = ctx.createRadialGradient(W * 0.5, H * 0.3, 24, W * 0.5, H * 0.5, W * 0.72);
+      bg.addColorStop(0, '#171923');
+      bg.addColorStop(1, '#0b0c10');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Folder Card Frame
+      drawRoundRect(ctx, 22, 20, W - 44, H - 40, 20);
+      ctx.fillStyle = '#151720';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Header
+      ctx.fillStyle = '#d4a853';
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('FIRST IMPRESSIONS VS. REALITY', 44, 48);
+
+      ctx.fillStyle = mode === 'completed' ? '#34d399' : '#a1a1aa';
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(mode === 'completed' ? 'DOSSIER CLOSED' : 'CASE SEALED', W - 44, 48);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(42, 70);
+      ctx.lineTo(W - 42, 70);
+      ctx.stroke();
+
+      if (mode === 'completed') {
+        const { p1Hits, p2Hits, pct } = computeScores(state);
+        const tier = getIntuitionTier(pct);
+
+        ctx.fillStyle = pct >= 63 ? '#34d399' : pct >= 38 ? '#d4a853' : '#f87171';
+        ctx.font = '800 56px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${pct}%`, W / 2, 134);
+
+        ctx.fillStyle = '#f4f4f5';
+        ctx.font = '700 20px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(tier, W / 2, 182);
+
+        ctx.fillStyle = '#a1a1aa';
+        ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(`${p1Profile.displayName} ${p1Hits}/4  ·  ${p2Profile.displayName} ${p2Hits}/4`, W / 2, 212);
+
+        // 4 File Mini Cards
+        const cardW = 128;
+        const gap = 14;
+        const startX = (W - (4 * cardW + 3 * gap)) / 2;
+        state.prompts.forEach((p, idx) => {
+          const px = startX + idx * (cardW + gap);
+          const py = 248;
+          const h1 = Boolean(state.verdicts?.p1OnP2?.[p.id]);
+          const h2 = Boolean(state.verdicts?.p2OnP1?.[p.id]);
+          const hits = (h1 ? 1 : 0) + (h2 ? 1 : 0);
+
+          drawRoundRect(ctx, px, py, cardW, 58, 11);
+          ctx.fillStyle = hits === 2
+            ? 'rgba(16, 185, 129, 0.14)'
+            : hits === 1
+              ? 'rgba(212, 168, 83, 0.14)'
+              : 'rgba(239, 68, 68, 0.14)';
+          ctx.fill();
+          ctx.strokeStyle = hits === 2
+            ? 'rgba(16, 185, 129, 0.42)'
+            : hits === 1
+              ? 'rgba(212, 168, 83, 0.42)'
+              : 'rgba(239, 68, 68, 0.42)';
+          ctx.stroke();
+
+          ctx.fillStyle = '#a1a1aa';
+          ctx.font = '700 11px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`FILE #0${idx + 1}`, px + cardW / 2, py + 20);
+
+          ctx.fillStyle = '#f4f4f5';
+          ctx.font = '700 14px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillText(`${hits}/2 SPOT ON`, px + cardW / 2, py + 41);
+        });
+      } else {
+        // Sealed Dossier Snapshot (Turn 0)
+        ctx.fillStyle = '#f4f4f5';
+        ctx.font = '700 18px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${p1Profile.displayName} sealed 4 prompts`, 44, 102);
+
+        state.prompts.forEach((p, idx) => {
+          const ry = 130 + idx * 44;
+          drawRoundRect(ctx, 44, ry, W - 88, 36, 9);
+          ctx.fillStyle = '#0d0f14';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+          ctx.stroke();
+
+          ctx.fillStyle = '#d4a853';
+          ctx.font = '700 11px ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(`#0${idx + 1}`, 58, ry + 18);
+
+          ctx.fillStyle = '#f4f4f5';
+          ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillText(truncateText(ctx, p.label, 380), 92, ry + 18);
+
+          ctx.fillStyle = '#71717a';
+          ctx.font = '700 11px ui-monospace, monospace';
+          ctx.textAlign = 'right';
+          ctx.fillText('████████', W - 58, ry + 18);
+        });
+
+        ctx.fillStyle = '#a1a1aa';
+        ctx.font = '600 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Waiting for ${p2Profile.displayName} to unlock`, W / 2, 318);
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // GameBridge 4-Step Replay Lifecycle
+    // -----------------------------------------------------------------
+    GameBridge.init({
+      onInit(state) {
+        syncSoundIcons();
+        extractPlayers(state);
+        gameState = null;
+        gameState = normalizeState(state.currentState);
+        localGradingState = null;
+        activePromptIdx = 0;
+        activeSegment = 'guess';
+        renderUI();
+      },
+
+      onRenderState(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        if (gameState.phase === 'completed' || state?.status === 'completed') {
+          localGradingState = null;
+        }
+        renderUI();
+      },
+
+      async onAnimateMove(lastMove) {
+        if (!lastMove) return;
+        if (lastMove.type === 'FINALIZE_DOSSIER') {
+          AudioFX.playVaultUnlock();
+          spawnRevealBurst();
+          dossierFolder.classList.remove('unlock-anim');
+          void dossierFolder.offsetWidth;
+          dossierFolder.classList.add('unlock-anim');
+          await new Promise((r) => setTimeout(r, 480));
+        }
+      },
+
+      onUnlockControls(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        localGradingState = null;
+        activePromptIdx = 0;
+        activeSegment = 'guess';
+        renderUI();
+      },
+
+      onSpectateMode(currentState, state) {
+        if (state) extractPlayers(state);
+        gameState = normalizeState(currentState);
+        localGradingState = null;
+        renderUI();
+      }
+    });
+
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'SET_PASS_AND_PLAY') {
+        const enabled = e.data.payload?.enabled !== undefined ? Boolean(e.data.payload.enabled) : true;
+        GameBridge.state.isSolo = enabled;
+        if (enabled && GameBridge.state.status === 'active') {
+          GameBridge.state.myUserId = GameBridge.state.turnUserId || GameBridge.state.players[0];
+          GameBridge.isLocked = false;
+          renderUI();
+        }
+      }
+    });
+  </script>
+</body>
+</html>

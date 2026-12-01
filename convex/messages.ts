@@ -169,6 +169,8 @@ export const sendMessage = mutation({
     isSilent: v.optional(v.boolean()),
     voiceDuration: v.optional(v.number()),
     pollId: v.optional(v.id("polls")),
+    message_type: v.optional(v.string()),
+    match_id: v.optional(v.id("game_matches")),
   },
   handler: async (ctx, args) => {
     // 1. Strict 50MB check if attachment is provided
@@ -210,6 +212,8 @@ export const sendMessage = mutation({
       isSilent: args.isSilent || false,
       voiceDuration: args.voiceDuration,
       pollId: args.pollId,
+      message_type: args.message_type,
+      match_id: args.match_id,
       status: initialStatus,
       createdAt: Date.now(),
     });
@@ -245,6 +249,8 @@ export const sendMessage = mutation({
         type: "MESSAGE",
         silent: args.isSilent,
         senderId: args.senderId,
+        conversationId: args.conversationId,
+        messageId,
       });
     }
 

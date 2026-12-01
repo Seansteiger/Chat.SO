@@ -24,15 +24,27 @@ import {
   Headphones,
   Smile,
   Plus,
+  Gamepad2,
 } from 'lucide-react';
-import { MarkdownText } from './MarkdownText.js';
+import { MarkdownText, isEmojiOnlyMessage } from './MarkdownText.js';
 import { VoiceNotePlayer } from './VoiceNotePlayer.js';
 import { PollCard } from './PollCard.js';
 import { CreatePollModal } from './CreatePollModal.js';
 import { CircleMembersModal } from './CircleMembersModal.js';
 import { Emoji } from './Emoji.js';
 import { EmojiPickerDrawer } from './EmojiPickerDrawer.js';
+import { TelegramStickerMessage } from './TelegramStickerMessage.js';
+import { isStickerMessage, STICKER_MIME, StickerItem } from '../constants/stickerPacks.js';
 import { useEmojiSet } from '../hooks/useEmojiSet.js';
+import { GameLauncherTray } from './GameLauncherTray.js';
+import { GameMessageCard } from './GameMessageCard.js';
+import { GameModal } from './GameModal.js';
+import { GameType } from '@chatso/shared';
+import { api } from '../services/api.js';
+import { offlineStore } from '../services/offlineStore.js';
+import { isNetworkOnline } from '../services/offlineSync.js';
+import { SwipeableMessage } from './SwipeableMessage.js';
+import { MessageActionSheet } from './MessageActionSheet.js';
 
 interface CircleChatProps {
   circleId: string;
@@ -46,12 +58,60 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
   const [inputText, setInputText] = useState('');
   const [isSilent, setIsSilent] = useState(false);
   const [replyingTo, setReplyingTo] = useState<any | null>(null);
+  const [actionSheetMsg, setActionSheetMsg] = useState<any | null>(null);
+  const [copiedToast, setCopiedToast] = useState(false);
   const [isPollModalOpen, setIsPollModalOpen] = useState(false);
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const [reactingMessageId, setReactingMessageId] = useState<string | null>(null);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
   const attachMenuRef = useRef<HTMLDivElement>(null);
+
+  // iMessage GamePigeon Mini-Games
+  const [isGameTrayOpen, setIsGameTrayOpen] = useState(false);
+  const [activeGameMatchId, setActiveGameMatchId] = useState<string | null>(null);
+  const [isCreatingGame, setIsCreatingGame] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() => isNetworkOnline());
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleOpenTray = () => setIsGameTrayOpen(true);
+    window.addEventListener('chatso:open-game-tray', handleOpenTray);
+    return () => window.removeEventListener('chatso:open-game-tray', handleOpenTray);
+  }, []);
+
+  const handleSelectGame = async (gameType: GameType) => {
+    if (!currentUser?.id || !circleId || isCreatingGame || !isNetworkOnline()) return;
+    try {
+      setIsCreatingGame(true);
+      const match = await api.createGameMatch({
+        chatId: circleId,
+        circleId: circleId,
+        gameType,
+        creatorId: currentUser.id,
+        isSilent,
+      });
+
+      setIsGameTrayOpen(false);
+      if (match && match._id) {
+        setActiveGameMatchId(match._id);
+      }
+    } catch (err) {
+      console.error('[CircleChat] Failed to start game:', err);
+    } finally {
+      setIsCreatingGame(false);
+    }
+  };
 
   // Close attach menu on outside click
   useEffect(() => {
@@ -89,6 +149,81 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const copiedToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedToastTimerRef.current !== null) {
+        window.clearTimeout(copiedToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const startReply = (msg: any) => {
+    setReplyingTo(msg);
+    window.setTimeout(() => inputRef.current?.focus(), 30);
+  };
+
+  const handleCopyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedToast(true);
+      if (copiedToastTimerRef.current !== null) {
+        window.clearTimeout(copiedToastTimerRef.current);
+      }
+      copiedToastTimerRef.current = window.setTimeout(() => {
+        setCopiedToast(false);
+        copiedToastTimerRef.current = null;
+      }, 1800);
+    } catch (err) {
+      console.error('Failed to copy text:', err);
+    }
+  };
+
+  const getReplyPreviewText = (msg: any): string => {
+    if (msg.isDeleted) return 'This message was deleted';
+    if (msg.voiceDuration !== undefined) return `🎤 Voice note (${msg.voiceDuration}s)`;
+    if (isStickerMessage(msg)) return `${msg.content || '🎭'} ${msg.attachmentName || 'Sticker'}`;
+    if (msg.pollId) return `📊 ${msg.content || 'Poll'}`;
+    if (msg.attachmentUrl) {
+      if (msg.attachmentMime?.startsWith('image/')) {
+        return msg.content && msg.content !== '📷 Photo' ? `📷 ${msg.content}` : `📷 ${msg.attachmentName || 'Photo'}`;
+      }
+      return msg.content && !msg.content.startsWith('Shared file: ') ? msg.content : `📎 ${msg.attachmentName || 'Attachment'}`;
+    }
+    return msg.content || 'Message';
+  };
+
+  // Hydrate cached circle details & messages immediately when circleId changes
+  useEffect(() => {
+    if (!circleId) {
+      setCircle(null);
+      setMessages([]);
+      return;
+    }
+
+    let cancelled = false;
+    setCircle(null);
+    setMessages([]);
+
+    void offlineStore.getCircleDetails(circleId).then((cachedCircle) => {
+      if (!cancelled && cachedCircle) {
+        setCircle((prev: any) => prev || cachedCircle);
+        setTopicInput((prev) => prev || cachedCircle.pinnedTopic || '');
+      }
+    });
+
+    void offlineStore.getMessages(`circle:${circleId}`).then((cachedMsgs) => {
+      if (!cancelled && cachedMsgs.length > 0) {
+        setMessages((prev) => (prev.length > 0 ? prev : cachedMsgs));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [circleId]);
 
   // Reactive subscription for circle details
   useEffect(() => {
@@ -106,6 +241,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         if (res) {
           setCircle(res);
           setTopicInput(res.pinnedTopic || '');
+          void offlineStore.saveCircleDetails(circleId, res);
         }
       });
     } catch (err) {
@@ -132,6 +268,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         const res = watch.localQueryResult();
         if (Array.isArray(res)) {
           setMessages(res);
+          void offlineStore.saveMessages(`circle:${circleId}`, res);
         }
       });
     } catch (err) {
@@ -149,7 +286,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim() || !currentUser?.id) return;
+    if (!inputText.trim() || !currentUser?.id || !isNetworkOnline()) return;
 
     const content = inputText.trim();
     const replyId = replyingTo?._id;
@@ -170,6 +307,33 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
     } catch (err: any) {
       console.error('Failed to send circle message:', err);
       setErrorMessage(err.message || 'Failed to send message');
+    }
+  };
+
+  const handleSendSticker = async (sticker: StickerItem) => {
+    if (!currentUser?.id || !isOnline || !isNetworkOnline()) return;
+
+    const replyId = replyingTo?._id;
+    const silent = isSilent;
+
+    setReplyingTo(null);
+    setIsEmojiPickerOpen(false);
+
+    try {
+      await (convex as any).mutation(convexApi.circles.sendCircleMessage, {
+        circleId: circleId as any,
+        senderId: currentUser.id as any,
+        clientMessageId: crypto.randomUUID(),
+        content: sticker.emoji,
+        attachmentUrl: sticker.url,
+        attachmentName: sticker.label,
+        attachmentMime: STICKER_MIME,
+        replyToId: replyId,
+        isSilent: silent,
+      });
+    } catch (err: any) {
+      console.error('Failed to send circle sticker:', err);
+      setErrorMessage(err.message || 'Failed to send sticker');
     }
   };
 
@@ -253,6 +417,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
   // Voice recording
   const startRecording = async () => {
+    if (!isNetworkOnline()) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const preferredMime =
@@ -307,8 +472,10 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
               attachmentSize: audioBlob.size,
               attachmentMime: mimeType,
               voiceDuration: recordingSeconds,
+              replyToId: replyingTo?._id,
               isSilent,
             });
+            setReplyingTo(null);
           } catch (err) {
             console.error('Failed to upload voice note:', err);
           }
@@ -355,7 +522,10 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
   // Direct file select
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !currentUser?.id) return;
+    if (!file || !currentUser?.id || !isNetworkOnline()) {
+      e.target.value = '';
+      return;
+    }
     e.target.value = '';
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
@@ -388,9 +558,11 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         attachmentName: uploadResult.fileName,
         attachmentSize: uploadResult.fileSize,
         attachmentMime: uploadResult.mimeType,
+        replyToId: replyingTo?._id,
         isSilent,
       });
 
+      setReplyingTo(null);
       setActiveUpload(null);
     } catch (err: any) {
       setErrorMessage(err.message || 'File upload failed');
@@ -601,7 +773,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
       )}
 
       {/* Messages Feed */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-slate-500">
             <div className="w-12 h-12 rounded-2xl dark:bg-purple-600/10 bg-purple-50 border dark:border-purple-500/20 border-purple-200 flex items-center justify-center mb-3 text-purple-500">
@@ -612,12 +784,100 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
               An intimate circle designed for thoughtful, asynchronous exchange without notification clutter.
             </p>
           </div>
-        ) : (
-          messages.map((msg, index) => {
+        ) : (() => {
+          // Identify latest message for each game match in Circles
+          const latestMessageIdByMatchId = new Map<string, string>();
+          for (const m of messages) {
+            const mMatchId = m.match_id || m.matchId;
+            const mId = m._id || m.id;
+            if (mMatchId && mId) {
+              latestMessageIdByMatchId.set(mMatchId, mId);
+            }
+          }
+
+          // Filter out older trailing game turns so circle chat stays clean
+          const visibleMessages = messages.filter((m) => {
+            const mMatchId = m.match_id || m.matchId;
+            const isGame =
+              m.message_type === 'game_turn' ||
+              m.messageType === 'game_turn' ||
+              !!mMatchId;
+            if (isGame && mMatchId) {
+              const mId = m._id || m.id;
+              return latestMessageIdByMatchId.get(mMatchId) === mId;
+            }
+            return true;
+          });
+
+          return visibleMessages.map((msg, index) => {
             const isMe = msg.senderId === currentUser?.id;
-            const prevMsg = messages[index - 1];
+            const isSticker = !msg.isDeleted && isStickerMessage(msg);
+            const isImage = !isSticker && msg.attachmentMime?.startsWith('image/');
+            const isJumboEmoji =
+              !isSticker &&
+              !msg.attachmentUrl &&
+              !msg.pollId &&
+              !msg.isDeleted &&
+              Boolean(msg.content) &&
+              isEmojiOnlyMessage(msg.content);
+            const isBorderlessMedia = isSticker || isJumboEmoji;
+            const prevMsg = visibleMessages[index - 1];
             const showDateDivider =
               !prevMsg || getDateLabel(msg.createdAt) !== getDateLabel(prevMsg.createdAt);
+
+            const mMatchId = msg.match_id || msg.matchId;
+            const isGame =
+              msg.message_type === 'game_turn' ||
+              msg.messageType === 'game_turn' ||
+              !!mMatchId;
+
+            // iMessage GamePigeon Card (Only the current active turn)
+            if (isGame && mMatchId) {
+              const mId = msg._id || msg.id;
+
+              return (
+                <React.Fragment key={msg._id || msg.clientMessageId}>
+                  {showDateDivider && (
+                    <div className="flex items-center justify-center my-4">
+                      <span className="px-3 py-1 rounded-full dark:bg-[#18181b] bg-slate-100 border dark:border-white/10 border-slate-200 text-[10px] font-semibold tracking-wider uppercase dark:text-slate-400 text-slate-500">
+                        {getDateLabel(msg.createdAt)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className={`flex flex-col my-1.5 ${isMe ? 'items-end' : 'items-start'}`}>
+                    {!isMe && msg.senderDisplayName && (
+                      <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 ml-1 mb-1">
+                        {msg.senderDisplayName}
+                      </span>
+                    )}
+
+                    <GameMessageCard
+                      matchId={mMatchId}
+                      messageId={mId}
+                      isLatestForMatch={true}
+                      isMe={isMe}
+                      currentUserId={currentUser?.id || ''}
+                      onOpenModal={(mId) => setActiveGameMatchId(mId)}
+                      onRematch={(newMId) => setActiveGameMatchId(newMId)}
+                    />
+
+                    <div
+                      className={`flex items-center gap-1.5 text-[10px] mt-1 dark:text-slate-500 text-slate-400 select-none ${
+                        isMe ? 'mr-1 justify-end' : 'ml-1 justify-start'
+                      }`}
+                    >
+                      <span>
+                        {new Date(msg.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                </React.Fragment>
+              );
+            }
 
             return (
               <React.Fragment key={msg._id || msg.clientMessageId}>
@@ -643,22 +903,39 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                     </span>
                   )}
 
+                  <SwipeableMessage
+                    onSwipeReply={() => startReply(msg)}
+                    onLongPress={() => setActionSheetMsg(msg)}
+                    disabled={Boolean(msg.isDeleted)}
+                    className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
+                  >
                   {/* Message Bubble */}
                   <div
                     className={`chatso-bubble ${
                       isMe ? 'chatso-bubble-sent' : 'chatso-bubble-received'
-                    } max-w-[85%] sm:max-w-[75%] rounded-2xl p-3.5 shadow-sm text-sm relative transition-all ${
-                      isMe
-                        ? 'bg-gradient-to-br from-purple-600 via-purple-700 to-indigo-700 text-white rounded-br-xs border border-purple-400/20 shadow-md'
-                        : 'dark:bg-[#18181b] bg-white border dark:border-white/[0.08] border-slate-200/80 dark:text-slate-100 text-slate-800 rounded-bl-xs shadow-sm'
+                    } max-w-[85%] sm:max-w-[75%] rounded-2xl text-sm relative transition-all ${
+                      isBorderlessMedia
+                        ? 'bg-transparent border-transparent shadow-none px-1 py-0.5'
+                        : isMe
+                          ? 'p-3.5 bg-gradient-to-br from-purple-600 via-purple-700 to-indigo-700 text-white rounded-br-xs border border-purple-400/20 shadow-md'
+                          : 'p-3.5 dark:bg-[#18181b] bg-white border dark:border-white/[0.08] border-slate-200/80 dark:text-slate-100 text-slate-800 rounded-bl-xs shadow-sm'
                     }`}
                   >
                     {/* Reply Quote Banner */}
                     {msg.replySnippet && (
-                      <div className={`mb-2 p-2 rounded-xl text-xs border-l-2 ${
-                        isMe 
-                          ? 'bg-black/25 border-purple-300 text-white' 
-                          : 'dark:bg-black/25 bg-purple-50/70 border-purple-500 dark:text-slate-300 text-slate-700'
+                      <div
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (msg.replyToId) jumpToMessage(msg.replyToId);
+                        }}
+                        className={`mb-2 p-2 rounded-xl text-xs border-l-2 cursor-pointer transition-colors ${
+                        isBorderlessMedia
+                          ? isMe
+                            ? 'bg-purple-700/90 border-purple-200 text-white shadow-sm backdrop-blur-md'
+                            : 'dark:bg-[#18181b]/90 bg-white/95 border border-slate-200 dark:border-white/10 border-l-purple-500 dark:text-slate-200 text-slate-800 shadow-sm backdrop-blur-md'
+                          : isMe
+                            ? 'bg-black/25 border-purple-300 text-white'
+                            : 'dark:bg-black/25 bg-purple-50/70 border-purple-500 dark:text-slate-300 text-slate-700'
                       }`}>
                         <span className={`font-semibold block text-[11px] ${isMe ? 'text-purple-200' : 'text-purple-600 dark:text-purple-300'}`}>
                           {msg.replySnippet.senderName}
@@ -685,8 +962,19 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                       </div>
                     )}
 
+                    {/* Telegram Animated Sticker */}
+                    {isSticker && msg.attachmentUrl && (
+                      <div className="py-0.5">
+                        <TelegramStickerMessage
+                          src={msg.attachmentUrl}
+                          emoji={msg.content || '🎭'}
+                          label={msg.attachmentName || undefined}
+                        />
+                      </div>
+                    )}
+
                     {/* Image Attachment */}
-                    {msg.attachmentUrl && msg.attachmentMime?.startsWith('image/') && (
+                    {msg.attachmentUrl && isImage && (
                       <div
                         onClick={() => setPreviewImageModal(msg.attachmentUrl)}
                         className="mb-2 rounded-xl overflow-hidden border border-white/10 cursor-pointer max-h-72"
@@ -696,7 +984,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                     )}
 
                     {/* File Attachment */}
-                    {msg.attachmentUrl && !msg.attachmentMime?.startsWith('image/') && !msg.voiceDuration && (
+                    {msg.attachmentUrl && !isSticker && !isImage && !msg.voiceDuration && (
                       <a
                         href={msg.attachmentUrl}
                         target="_blank"
@@ -714,7 +1002,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                     )}
 
                     {/* Message Text with Markdown */}
-                    {msg.content && !msg.pollId && (
+                    {msg.content && !msg.pollId && !isSticker && (
                       <MarkdownText content={msg.content} />
                     )}
 
@@ -722,7 +1010,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                     <div
                       className={`absolute -top-9 sm:-top-10 ${
                         isMe ? 'right-0 sm:right-2' : 'left-0 sm:left-2'
-                      } hidden group-hover:flex items-center gap-1 bg-slate-900/95 dark:bg-[#0f172a]/95 backdrop-blur-2xl border border-white/20 rounded-full px-2.5 py-1.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] ring-1 ring-white/10 z-30 transition-all animate-in fade-in zoom-in-95 duration-150 whitespace-nowrap`}
+                      } hidden md:group-hover:flex items-center gap-1 bg-slate-900/95 dark:bg-[#0f172a]/95 backdrop-blur-2xl border border-white/20 rounded-full px-2.5 py-1.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] ring-1 ring-white/10 z-30 transition-all animate-in fade-in zoom-in-95 duration-150 whitespace-nowrap`}
                     >
                       {activeReactions.map((emoji) => (
                         <button
@@ -732,7 +1020,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                           title={`React with ${emoji}`}
                           className="w-7 h-7 rounded-full hover:bg-white/20 hover:scale-130 active:scale-95 transition-all duration-150 flex items-center justify-center shrink-0 cursor-pointer"
                         >
-                          <Emoji emoji={emoji} size={20} className="w-5 h-5 drop-shadow-sm pointer-events-none" />
+                          <Emoji emoji={emoji} size={20} animated={true} className="w-5 h-5 drop-shadow-sm pointer-events-none" />
                         </button>
                       ))}
 
@@ -751,7 +1039,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
                       <button
                         type="button"
-                        onClick={() => setReplyingTo(msg)}
+                        onClick={() => startReply(msg)}
                         title="Reply"
                         className="p-1.5 rounded-full hover:bg-white/10 text-slate-400 hover:text-purple-400 transition-colors shrink-0"
                       >
@@ -782,6 +1070,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                       />
                     )}
                   </div>
+                  </SwipeableMessage>
 
                   {/* Reactions Pill Display underneath Bubble */}
                   {msg.reactions && msg.reactions.length > 0 && (
@@ -797,7 +1086,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                               : 'dark:bg-[#18181b] bg-white dark:border-white/10 border-slate-200 dark:text-slate-300 text-slate-700 hover:border-slate-300 dark:hover:border-white/20'
                           }`}
                         >
-                          <Emoji emoji={r.emoji} className="w-3.5 h-3.5" />
+                          <Emoji emoji={r.emoji} size={14} animated={true} className="w-3.5 h-3.5" />
                           <span className="font-mono text-[10px] font-semibold">{r.count}</span>
                         </button>
                       ))}
@@ -805,12 +1094,23 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                   )}
 
                   {/* Metadata: Timestamp & Indicators */}
-                  <div className="flex items-center gap-1.5 text-[10px] mt-1 dark:text-slate-400 text-slate-500 select-none px-1">
+                  <div
+                    className={`flex items-center gap-1.5 text-[10px] mt-1 select-none ${
+                      isBorderlessMedia
+                        ? 'bg-black/45 dark:bg-black/55 backdrop-blur-md text-white/90 px-2 py-0.5 rounded-full shadow-xs'
+                        : 'dark:text-slate-400 text-slate-500 px-1'
+                    }`}
+                  >
                     <span className="font-mono tabular-numbers tracking-tight">
                       {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
                     {msg.isSilent && (
-                      <span className="flex items-center gap-0.5 text-slate-400" title="Sent silently">
+                      <span
+                        className={`flex items-center gap-0.5 ${
+                          isBorderlessMedia ? 'text-white/80' : 'text-slate-400'
+                        }`}
+                        title="Sent silently"
+                      >
                         <BellOff className="w-3 h-3" />
                       </span>
                     )}
@@ -819,24 +1119,32 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                 </div>
               </React.Fragment>
             );
-          })
-        )}
+          });
+        })()}
         <div ref={messagesEndRef} />
       </div>
 
       {/* Reply Banner */}
       {replyingTo && (
-        <div className="px-4 py-2 dark:bg-[#121215] bg-purple-50/90 border-t border-purple-500/30 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <Reply className="w-4 h-4 text-purple-500 shrink-0" />
-            <div className="truncate">
-              <span className="font-semibold text-purple-600 dark:text-purple-300">
-                Replying to {replyingTo.senderDisplayName || 'message'}:
-              </span>{' '}
-              <span className="dark:text-slate-400 text-slate-600 truncate">{replyingTo.content}</span>
+        <div className="mx-3 md:mx-4 mb-1.5 px-3 py-2 rounded-2xl dark:bg-[#18181b]/95 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-md backdrop-blur-xl flex items-center gap-2.5 text-xs animate-in slide-in-from-bottom-2 duration-150">
+          <div className="w-1 self-stretch rounded-full bg-indigo-500 shrink-0" />
+          <div className="min-w-0 flex-1 py-0.5">
+            <div className="flex items-center gap-1.5">
+              <Reply className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span className="font-bold text-indigo-600 dark:text-indigo-400 truncate">
+                {replyingTo.senderId === currentUser?.id ? 'You' : replyingTo.senderDisplayName || 'Member'}
+              </span>
             </div>
+            <p className="dark:text-slate-300 text-slate-600 truncate mt-0.5 text-[11px]">
+              {getReplyPreviewText(replyingTo)}
+            </p>
           </div>
-          <button type="button" onClick={() => setReplyingTo(null)} className="p-1 dark:text-slate-400 text-slate-500 dark:hover:text-white hover:text-slate-900">
+          <button
+            type="button"
+            onClick={() => setReplyingTo(null)}
+            aria-label="Cancel reply"
+            className="p-1.5 rounded-full dark:hover:bg-white/10 hover:bg-slate-100 dark:text-slate-400 text-slate-500 dark:hover:text-white hover:text-slate-900 transition-colors shrink-0"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -869,37 +1177,61 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         </div>
       ) : (
         /* Input Bar (Suspended Stitch Dock) */
-        <div className="chatso-input-dock p-3 md:p-4 border-t dark:border-white/[0.08] border-slate-200/80 dark:bg-[#121215]/85 bg-white/90 backdrop-blur-md pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
-          <form onSubmit={handleSendMessage} className="flex items-center gap-2 max-w-4xl mx-auto">
-            <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
+        <div className="p-3 md:p-4 border-t dark:border-white/[0.08] border-slate-200/80 dark:bg-[#121215]/85 bg-white/90 backdrop-blur-md pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+          {/* Game Launcher Tray Drawer */}
+          <GameLauncherTray
+            isOpen={isGameTrayOpen}
+            onClose={() => setIsGameTrayOpen(false)}
+            onSelectGame={handleSelectGame}
+            isCreating={isCreatingGame}
+          />
 
-            {/* Telegram/WhatsApp Style Input Dock: [ 😊 | Message... | 🔕 | 📎 ] */}
-            <div className="flex-1 flex items-center bg-slate-100/90 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-2xl px-2.5 py-1.5 focus-within:ring-1 focus-within:ring-purple-500 transition-all shadow-xs min-w-0">
-              {/* Emoji Picker Button */}
-              <div className="relative shrink-0">
+          <form onSubmit={handleSendMessage} className="flex items-center gap-2 max-w-4xl mx-auto">
+              <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
+
+              {/* Telegram/WhatsApp Style Input Dock: [ 😊 | 🎮 | Message... | 🔕 | 📎 ] */}
+              <div className="flex-1 flex items-center bg-slate-100/90 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-2xl px-2.5 py-1.5 focus-within:ring-1 focus-within:ring-purple-500 transition-all shadow-xs min-w-0">
+                {/* Emoji Picker Button */}
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsEmojiPickerOpen(!isEmojiPickerOpen)}
+                    title="Emoji & Reactions Picker"
+                    className={`p-1.5 rounded-xl transition-colors ${
+                      isEmojiPickerOpen
+                        ? 'text-amber-500 bg-amber-500/15'
+                        : 'text-slate-400 hover:text-amber-500 dark:hover:text-amber-400'
+                    }`}
+                  >
+                    <Smile className="w-5 h-5" />
+                  </button>
+
+                  <EmojiPickerDrawer
+                    isOpen={isEmojiPickerOpen}
+                    onClose={() => setIsEmojiPickerOpen(false)}
+                    onSelectEmoji={(emoji) => {
+                      setInputText((prev) => prev + emoji);
+                      setIsEmojiPickerOpen(false);
+                    }}
+                    onSelectSticker={handleSendSticker}
+                    title="Insert Emoji"
+                  />
+                </div>
+
+                {/* GamePigeon Arcade Launcher Button */}
                 <button
                   type="button"
-                  onClick={() => setIsEmojiPickerOpen(!isEmojiPickerOpen)}
-                  title="Emoji & Reactions Picker"
-                  className={`p-1.5 rounded-xl transition-colors ${
-                    isEmojiPickerOpen
-                      ? 'text-amber-500 bg-amber-500/15'
-                      : 'text-slate-400 hover:text-amber-500 dark:hover:text-amber-400'
+                  onClick={() => setIsGameTrayOpen(!isGameTrayOpen)}
+                  title="GamePigeon Mini-Games (8-Ball Pool, Connect 4, Chess, Archery, Wordle)"
+                  className={`px-2.5 py-1.5 rounded-xl border transition-all shrink-0 flex items-center gap-1.5 text-xs font-semibold active:scale-[0.98] ${
+                    isGameTrayOpen
+                      ? 'text-emerald-500 dark:text-emerald-300 bg-emerald-500/25 border-emerald-500/40 shadow-xs'
+                      : 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/12 hover:bg-emerald-500/20 border-emerald-500/25'
                   }`}
                 >
-                  <Smile className="w-5 h-5" />
+                  <Gamepad2 className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Games</span>
                 </button>
-
-                <EmojiPickerDrawer
-                  isOpen={isEmojiPickerOpen}
-                  onClose={() => setIsEmojiPickerOpen(false)}
-                  onSelectEmoji={(emoji) => {
-                    setInputText((prev) => prev + emoji);
-                    setIsEmojiPickerOpen(false);
-                  }}
-                  title="Insert Emoji"
-                />
-              </div>
 
               {/* Silent Send Active Pill */}
               {isSilent && (
@@ -917,20 +1249,23 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
               {/* Text Input */}
               <input
+                ref={inputRef}
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder={`Message ${circle?.name || 'circle'}...`}
-                className="flex-1 bg-transparent px-2 py-1 text-sm dark:text-white text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0"
+                disabled={!isOnline}
+                placeholder={!isOnline ? 'Offline' : `Message ${circle?.name || 'circle'}...`}
+                className="flex-1 bg-transparent px-2 py-1 text-sm dark:text-white text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0 disabled:opacity-60"
               />
 
               {/* Attachment / Action Plus Button */}
               <div ref={attachMenuRef} className="relative shrink-0">
                 <button
                   type="button"
+                  disabled={!isOnline}
                   onClick={() => setIsAttachMenuOpen(!isAttachMenuOpen)}
-                  title="Actions & Attachments"
-                  className={`p-1.5 rounded-xl transition-colors ${
+                  title={!isOnline ? 'Offline' : 'Actions & Attachments'}
+                  className={`p-1.5 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                     isAttachMenuOpen
                       ? 'text-purple-600 dark:text-purple-400 bg-purple-500/15'
                       : 'text-slate-400 hover:text-purple-600 dark:hover:text-purple-400'
@@ -942,6 +1277,23 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                 {/* Attachment Popup Sheet */}
                 {isAttachMenuOpen && (
                   <div className="absolute bottom-full right-0 mb-3 w-52 rounded-2xl bg-slate-900/95 dark:bg-[#0f172a]/95 backdrop-blur-2xl border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.5)] p-2 z-50 animate-in fade-in zoom-in-95 duration-150 text-white space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAttachMenuOpen(false);
+                        setIsGameTrayOpen(true);
+                      }}
+                      className="w-full p-2 rounded-xl flex items-center gap-2.5 text-xs hover:bg-white/10 transition-colors text-left font-medium text-slate-200 hover:text-white"
+                    >
+                      <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                        <Gamepad2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div>GamePigeon Arcade</div>
+                        <div className="text-[10px] text-slate-400">Play 8-Ball, Chess, Connect 4...</div>
+                      </div>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => {
@@ -1001,17 +1353,23 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
             {inputText.trim() ? (
               <button
                 type="submit"
-                className="w-10 h-10 rounded-full bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-600/30 active:scale-90 transition-all cursor-pointer"
-                title="Send Message"
+                disabled={!isOnline}
+                className={`w-10 h-10 rounded-full bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-600/30 transition-all ${
+                  !isOnline ? 'opacity-50 cursor-not-allowed' : 'active:scale-90 cursor-pointer'
+                }`}
+                title={!isOnline ? 'Offline' : 'Send Message'}
               >
                 <Send className="w-4 h-4 ml-0.5" />
               </button>
             ) : (
               <button
                 type="button"
+                disabled={!isOnline}
                 onClick={startRecording}
-                className="w-10 h-10 rounded-full bg-slate-100 dark:bg-[#18181b] hover:bg-purple-50 dark:hover:bg-purple-600/20 text-slate-600 dark:text-slate-300 hover:text-purple-600 border border-slate-200 dark:border-white/10 flex items-center justify-center shrink-0 active:scale-90 transition-all cursor-pointer"
-                title="Record Voice Note"
+                className={`w-10 h-10 rounded-full bg-slate-100 dark:bg-[#18181b] hover:bg-purple-50 dark:hover:bg-purple-600/20 text-slate-600 dark:text-slate-300 hover:text-purple-600 border border-slate-200 dark:border-white/10 flex items-center justify-center shrink-0 transition-all ${
+                  !isOnline ? 'opacity-50 cursor-not-allowed' : 'active:scale-90 cursor-pointer'
+                }`}
+                title={!isOnline ? 'Offline' : 'Record Voice Note'}
               >
                 <Mic className="w-4 h-4" />
               </button>
@@ -1027,6 +1385,14 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         circleId={circleId}
       />
 
+      {/* GamePigeon Mini-Game Modal */}
+      <GameModal
+        matchId={activeGameMatchId}
+        currentUserId={currentUser?.id || ''}
+        onClose={() => setActiveGameMatchId(null)}
+        onSwitchMatch={(newId) => setActiveGameMatchId(newId)}
+      />
+
       {/* Circle Members & Invite Modal */}
       <CircleMembersModal
         isOpen={isMembersModalOpen}
@@ -1037,6 +1403,53 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         members={circle?.members || []}
         isAdmin={circle?.isAdmin || false}
         onLeaveCircle={onBack}
+      />
+
+      {/* Copied to Clipboard Toast */}
+      {copiedToast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full bg-slate-900/90 dark:bg-white/95 text-white dark:text-slate-900 text-xs font-medium shadow-lg backdrop-blur-md pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+          Copied to clipboard
+        </div>
+      )}
+
+      {/* Long-Press / Right-Click Message Action Sheet */}
+      <MessageActionSheet
+        isOpen={Boolean(actionSheetMsg)}
+        onClose={() => setActionSheetMsg(null)}
+        messagePreview={actionSheetMsg ? getReplyPreviewText(actionSheetMsg) : ''}
+        senderLabel={
+          actionSheetMsg
+            ? actionSheetMsg.senderId === currentUser?.id
+              ? 'You'
+              : actionSheetMsg.senderDisplayName || 'Member'
+            : undefined
+        }
+        reactions={activeReactions}
+        onReact={(emoji) => {
+          if (actionSheetMsg) {
+            void handleReaction(actionSheetMsg._id, emoji);
+          }
+        }}
+        onOpenMoreEmojis={() => {
+          if (actionSheetMsg) {
+            setReactingMessageId(actionSheetMsg._id);
+          }
+        }}
+        onReply={() => {
+          if (actionSheetMsg) {
+            startReply(actionSheetMsg);
+          }
+        }}
+        onCopy={
+          actionSheetMsg && !actionSheetMsg.isDeleted && actionSheetMsg.content
+            ? () => void handleCopyText(actionSheetMsg.content)
+            : undefined
+        }
+        onDelete={
+          actionSheetMsg && actionSheetMsg.senderId === currentUser?.id && !actionSheetMsg.isDeleted
+            ? () => void handleDeleteMessage(actionSheetMsg._id)
+            : undefined
+        }
       />
 
       {/* Image Lightbox Modal */}

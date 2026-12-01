@@ -11,11 +11,13 @@ import { MainChat } from './components/MainChat.js';
 import { CircleChat } from './components/CircleChat.js';
 import { VideoCallOverlay } from './components/VideoCallOverlay.js';
 import { IncomingCallDialog } from './components/IncomingCallDialog.js';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, Gamepad2, WifiOff } from 'lucide-react';
 import { convex, api as convexApi } from './convex.js';
 import { NotificationService, sound } from './services/notifications.js';
 import { NotificationsPanel } from './components/NotificationsPanel.js';
 import { ThemeProvider } from './hooks/useTheme.js';
+import { offlineStore } from './services/offlineStore.js';
+import { initOfflineSync, isNetworkOnline } from './services/offlineSync.js';
 
 export const AppContent: React.FC = () => {
   const { user: currentUser, isAuthenticated, isLoading } = useAuth();
@@ -44,8 +46,71 @@ export const AppContent: React.FC = () => {
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [activeTab, setActiveTab] = useState<'chats' | 'circles' | 'requests' | 'calls' | 'settings'>('chats');
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  const [isOnline, setIsOnline] = useState<boolean>(() => isNetworkOnline());
   const notifiedMsgIdsRef = useRef<Set<string>>(new Set());
   const isInitialSummariesLoadRef = useRef(true);
+  const lastMessageMapRef = useRef<Record<string, any>>({});
+  const selectedUserRef = useRef<UserProfile | null>(null);
+  const usersRef = useRef<UserProfile[]>([]);
+  const prevPeerIdRef = useRef<string | null>(null);
+  const sendReadReceiptsRef = useRef<boolean>(currentUser?.sendReadReceipts !== false);
+  const deepLinkHandledRef = useRef(false);
+
+  useEffect(() => {
+    lastMessageMapRef.current = lastMessageMap;
+  }, [lastMessageMap]);
+
+  useEffect(() => {
+    selectedUserRef.current = selectedUser;
+  }, [selectedUser]);
+
+  useEffect(() => {
+    usersRef.current = users;
+  }, [users]);
+
+  useEffect(() => {
+    sendReadReceiptsRef.current = currentUser?.sendReadReceipts !== false;
+  }, [currentUser?.sendReadReceipts]);
+
+  // Track online/offline network transitions
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Initialize background offline game-turn sync engine when authenticated
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    return initOfflineSync();
+  }, [isAuthenticated]);
+
+  // Immediately hydrate contacts & conversation summaries from local cache on login/boot
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const cachedContacts = offlineStore.getContacts(currentUser.id);
+    if (cachedContacts.length > 0) {
+      setUsers((prev) => {
+        if (prev.length === 0) return cachedContacts;
+        const byId = new Map<string, UserProfile>();
+        for (const c of cachedContacts) byId.set(c.id, c);
+        for (const u of prev) byId.set(u.id, u);
+        return Array.from(byId.values());
+      });
+    }
+
+    const cachedSummaries = offlineStore.getSummaries(currentUser.id);
+    if (cachedSummaries) {
+      setUnreadMap((prev) => ({ ...cachedSummaries.unreadMap, ...prev }));
+      setLastMessageMap((prev) => ({ ...cachedSummaries.lastMessageMap, ...prev }));
+    }
+  }, [currentUser?.id]);
 
   // Watch pending handshake requests count for notification badge
   useEffect(() => {
@@ -74,6 +139,7 @@ export const AppContent: React.FC = () => {
     setSelectedCircleId(null);
     setSelectedUser(u);
     if (u) {
+      void NotificationService.dismissNotificationsForChat(u.id);
       setUsers((prev) => {
         if (!prev.some((existing) => existing.id === u.id)) {
           return [u, ...prev];
@@ -88,6 +154,51 @@ export const AppContent: React.FC = () => {
         window.history.back();
       }
     }
+  }, []);
+
+  // Auto-dismiss notifications whenever an active chat is open
+  useEffect(() => {
+    if (selectedUser?.id) {
+      void NotificationService.dismissNotificationsForChat(selectedUser.id);
+    }
+  }, [selectedUser?.id]);
+
+  // Deep-link to `#chat=<id>` on initial launch from a notification
+  useEffect(() => {
+    if (deepLinkHandledRef.current || selectedUser || users.length === 0) return;
+    const hash = typeof window !== 'undefined' ? window.location.hash : '';
+    if (!hash.startsWith('#chat=')) {
+      deepLinkHandledRef.current = true;
+      return;
+    }
+    const targetId = decodeURIComponent(hash.slice('#chat='.length));
+    const target = users.find((u) => u.id === targetId);
+    if (target) {
+      deepLinkHandledRef.current = true;
+      handleSelectUser(target);
+    }
+  }, [users, selectedUser, handleSelectUser]);
+
+  // Suppress native browser context menus across installed app chrome (except text inputs)
+  useEffect(() => {
+    const handleContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable ||
+          !!target.closest('[contenteditable="true"]'))
+      ) {
+        return;
+      }
+      e.preventDefault();
+    };
+
+    document.addEventListener('contextmenu', handleContextMenu);
+    return () => {
+      document.removeEventListener('contextmenu', handleContextMenu);
+    };
   }, []);
 
   const handleSelectCircle = useCallback((circleId: string | null) => {
@@ -127,7 +238,11 @@ export const AppContent: React.FC = () => {
   // Listen to popstate
   useEffect(() => {
     if (!window.history.state) {
-      window.history.replaceState({ view: 'root' }, '', window.location.pathname);
+      window.history.replaceState(
+        { view: 'root' },
+        '',
+        window.location.pathname + window.location.search + window.location.hash
+      );
     }
 
     const handlePopState = (event: PopStateEvent) => {
@@ -189,7 +304,7 @@ export const AppContent: React.FC = () => {
 
           summaries.forEach((s: any) => {
             if (s.otherUserId) {
-              const count = s.otherUserId === selectedUser?.id ? 0 : (s.unreadCount || 0);
+              const count = s.otherUserId === selectedUserRef.current?.id ? 0 : (s.unreadCount || 0);
               newUnreadMap[s.otherUserId] = count;
               totalUnread += count;
               if (s.lastMessage) {
@@ -202,7 +317,7 @@ export const AppContent: React.FC = () => {
                   notifiedMsgIdsRef.current.add(msgId);
                   // If from someone else and user is not currently in active chat
                   if (s.lastMessage.senderId !== currentUser?.id) {
-                    const isLookingAtChat = typeof document !== 'undefined' && !document.hidden && selectedUser?.id === s.otherUserId;
+                    const isLookingAtChat = typeof document !== 'undefined' && !document.hidden && selectedUserRef.current?.id === s.otherUserId;
                     if (!isLookingAtChat) {
                       const peerName = s.otherUser?.displayName || s.otherUser?.username || 'New Message';
                       const isQuiet = s.lastMessage.isSilent || currentUser?.status === 'LOW_BATTERY' || currentUser?.status === 'DEEP_FOCUS';
@@ -210,6 +325,9 @@ export const AppContent: React.FC = () => {
                         body: s.lastMessage.content || (s.lastMessage.attachmentName ? `Attachment: ${s.lastMessage.attachmentName}` : 'Sent an attachment'),
                         tag: `chat-${s.otherUserId}`,
                         senderId: s.otherUserId,
+                        conversationId: s.conversationId,
+                        targetUserId: currentUser?.id,
+                        messageId: msgId,
                         silent: isQuiet,
                         onClick: () => {
                           if (s.otherUser) {
@@ -231,9 +349,53 @@ export const AppContent: React.FC = () => {
           setUnreadMap(newUnreadMap);
           setLastMessageMap(newLastMsgMap);
           NotificationService.updateBadge(totalUnread);
+          offlineStore.saveSummaries(currentUser.id, newUnreadMap, newLastMsgMap);
+
+          // If unreadMap / summaries reveal a peer not currently in users, restore them safely from summary or cache
+          const cachedContacts = offlineStore.getContacts(currentUser.id);
+          const summaryUsersById = new Map<string, UserProfile>();
+          for (const s of summaries) {
+            if (s.otherUserId && s.otherUser && s.otherUserId !== currentUser.id) {
+              summaryUsersById.set(s.otherUserId, {
+                id: s.otherUser._id || s.otherUser.id || s.otherUserId,
+                username: s.otherUser.username,
+                email: s.otherUser.email || '',
+                phoneNumber: s.otherUser.phoneNumber || undefined,
+                displayName: s.otherUser.displayName,
+                avatarUrl: s.otherUser.avatarUrl || undefined,
+                status: s.otherUser.status || 'OFFLINE',
+                bio: s.otherUser.bio || undefined,
+                sendReadReceipts: s.otherUser.sendReadReceipts !== false,
+                sendTypingIndicators: s.otherUser.sendTypingIndicators !== false,
+                allowCalls: s.otherUser.allowCalls !== false,
+                lastSeenAt: new Date(s.otherUser.lastSeenAt || Date.now()).toISOString(),
+                createdAt: new Date(s.otherUser._creationTime || s.otherUser.createdAt || Date.now()).toISOString(),
+              });
+            }
+          }
+
+          setUsers((prev) => {
+            const existingIds = new Set(prev.map((u) => u.id));
+            const additions: UserProfile[] = [];
+            for (const uid of Object.keys(newUnreadMap)) {
+              if (!existingIds.has(uid) && uid !== currentUser.id) {
+                const resolved =
+                  summaryUsersById.get(uid) ||
+                  cachedContacts.find((c) => c.id === uid);
+                if (resolved) {
+                  additions.push(resolved);
+                  existingIds.add(uid);
+                }
+              }
+            }
+            if (additions.length === 0) return prev;
+            const next = [...prev, ...additions];
+            offlineStore.saveContacts(currentUser.id, next);
+            return next;
+          });
 
           // Deliveries acknowledgement: If any message sent by someone else is pending delivery ('SENT'), mark DELIVERED
-          if (currentUser?.id) {
+          if (currentUser?.id && isNetworkOnline()) {
             const hasPendingSent = summaries.some(
               (s: any) => s.lastMessage && s.lastMessage.senderId !== currentUser.id && s.lastMessage.status === 'SENT'
             );
@@ -250,7 +412,7 @@ export const AppContent: React.FC = () => {
     return () => {
       if (unsub) unsub();
     };
-  }, [currentUser?.id, selectedUser?.id]);
+  }, [currentUser?.id]);
 
   // Watch contacted users list
   useEffect(() => {
@@ -282,11 +444,29 @@ export const AppContent: React.FC = () => {
             createdAt: new Date(u._creationTime || u.createdAt || Date.now()).toISOString(),
           }));
 
-          setUsers(
-            selectedUser && !formatted.some((u) => u.id === selectedUser.id)
-              ? [selectedUser, ...formatted]
-              : formatted
-          );
+          const cachedContacts = offlineStore.getContacts(currentUser.id);
+          const mergedMap = new Map<string, UserProfile>();
+          const activePeer = selectedUserRef.current;
+          if (activePeer) {
+            mergedMap.set(activePeer.id, activePeer);
+          }
+          for (const u of formatted) {
+            mergedMap.set(u.id, u);
+          }
+          const currentLastMsgMap = lastMessageMapRef.current;
+          for (const cached of cachedContacts) {
+            if (!mergedMap.has(cached.id) && currentLastMsgMap[cached.id]) {
+              mergedMap.set(cached.id, cached);
+            }
+          }
+          const merged = Array.from(mergedMap.values());
+
+          if (merged.length > 0) {
+            setUsers(merged);
+            offlineStore.saveContacts(currentUser.id, merged);
+          } else if (isNetworkOnline()) {
+            setUsers((prev) => (prev.length > 0 && cachedContacts.length > 0 ? prev : merged));
+          }
         }
       });
     } catch (err) {
@@ -296,20 +476,49 @@ export const AppContent: React.FC = () => {
     return () => {
       if (unsub) unsub();
     };
-  }, [currentUser?.id, selectedUser]);
+  }, [currentUser?.id]);
 
   // Fetch contacted users on login
   const loadUsers = useCallback(async () => {
+    if (!isNetworkOnline()) return;
     try {
       const res = await api.getContactedUsers();
-      setUsers(res.users);
-      if (!selectedUser && res.users.length > 0 && typeof window !== 'undefined' && window.innerWidth >= 768) {
-        setSelectedUser(res.users[0]);
+      if (res.users.length > 0) {
+        const mergedMap = new Map<string, UserProfile>();
+        const activePeer = selectedUserRef.current;
+        if (activePeer) {
+          mergedMap.set(activePeer.id, activePeer);
+        }
+        for (const u of res.users) {
+          mergedMap.set(u.id, u);
+        }
+        if (currentUser?.id) {
+          const cached = offlineStore.getContacts(currentUser.id);
+          const currentLastMsgMap = lastMessageMapRef.current;
+          for (const c of cached) {
+            if (!mergedMap.has(c.id) && currentLastMsgMap[c.id]) {
+              mergedMap.set(c.id, c);
+            }
+          }
+        }
+        const merged = Array.from(mergedMap.values());
+        setUsers(merged);
+        if (currentUser?.id) {
+          offlineStore.saveContacts(currentUser.id, merged);
+        }
+        if (
+          !activePeer &&
+          typeof window !== 'undefined' &&
+          !window.location.hash.startsWith('#chat=') &&
+          window.innerWidth >= 768
+        ) {
+          setSelectedUser(res.users[0]);
+        }
       }
     } catch (err) {
       console.error('[App] Failed to load contacted users:', err);
     }
-  }, [selectedUser]);
+  }, [currentUser?.id]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -330,22 +539,30 @@ export const AppContent: React.FC = () => {
     const userId = currentUser?.id;
     if (!userId) return;
 
+    const isVisible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
     // 1. Initial presence on mount: if user was marked OFFLINE, bring them to ONLINE
-    if (currentUser?.status === 'OFFLINE') {
-      api.setPresence('ONLINE', userId);
-    } else {
-      api.heartbeat(currentUser?.status as any, userId);
+    if (isNetworkOnline() && isVisible) {
+      if (currentUser?.status === 'OFFLINE') {
+        api.setPresence('ONLINE', userId);
+      } else {
+        api.heartbeat(currentUser?.status as any, userId);
+      }
+      api.markMessagesDelivered(userId);
     }
 
-    // 2. Regular heartbeat every 25 seconds to keep presence fresh
+    // 2. Regular heartbeat every 45 seconds to keep presence fresh while conserving mobile data
     const interval = setInterval(() => {
+      if (!isNetworkOnline() || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) {
+        return;
+      }
       const uid = currentUserIdRef.current;
       const st = currentUserStatusRef.current;
       if (uid) {
         api.heartbeat(st as any, uid);
         api.markMessagesDelivered(uid);
       }
-    }, 25000);
+    }, 45000);
 
     // 3. Mark OFFLINE immediately when user closes the app, tab, or navigates away
     const handleClose = () => {
@@ -361,6 +578,7 @@ export const AppContent: React.FC = () => {
     };
 
     const handleVisibility = () => {
+      if (!isNetworkOnline()) return;
       const uid = currentUserIdRef.current;
       const st = currentUserStatusRef.current;
       if (document.visibilityState === 'visible' && uid) {
@@ -368,10 +586,6 @@ export const AppContent: React.FC = () => {
         api.markMessagesDelivered(uid);
       }
     };
-
-    if (currentUser?.id) {
-      api.markMessagesDelivered(currentUser.id);
-    }
 
     window.addEventListener('beforeunload', handleClose);
     window.addEventListener('pagehide', handleClose);
@@ -419,10 +633,13 @@ export const AppContent: React.FC = () => {
     }
   }, [currentUser?.id]);
 
-  // Window focus & visibility handler: Marks active conversation as read when receiver returns/opens text
+  // Window focus & visibility handler: Marks active conversation as read and dismisses notifications when receiver returns/opens text
   useEffect(() => {
     const handleActive = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (selectedUser?.id) {
+        void NotificationService.dismissNotificationsForChat(selectedUser.id);
+      }
       if (selectedUser?.id && currentUser?.id && currentUser?.sendReadReceipts !== false) {
         if (activeConvInfo.conversationId) {
           (convex as any).mutation(convexApi.messages.markAsRead, {
@@ -448,103 +665,186 @@ export const AppContent: React.FC = () => {
   }, [selectedUser?.id, currentUser?.id, currentUser?.sendReadReceipts, activeConvInfo.conversationId]);
 
   useEffect(() => {
-    if (!selectedUser) {
+    const peerId = selectedUser?.id || null;
+    if (!peerId) {
+      prevPeerIdRef.current = null;
       setMessages([]);
       setActiveConvInfo({});
       return;
     }
 
+    const isPeerSwitch = prevPeerIdRef.current !== peerId;
+    prevPeerIdRef.current = peerId;
+
+    const uid = currentUser?.id;
     const isVisibleAndActive = typeof document !== 'undefined' && !document.hidden;
 
-    // Only mark as read if the recipient has actively opened the tab/window
-    if (isVisibleAndActive && currentUser?.id && selectedUser?.id && currentUser?.sendReadReceipts !== false) {
+    // Only mark as read if the recipient has actively opened the tab/window while online
+    if (isVisibleAndActive && isNetworkOnline() && uid && peerId && sendReadReceiptsRef.current) {
       (convex as any).mutation(convexApi.messages.markConversationAsRead, {
-        currentUserId: currentUser.id,
-        peerId: selectedUser.id,
+        currentUserId: uid,
+        peerId,
       }).catch(() => {});
     }
 
-    setUnreadMap((prev) => ({ ...prev, [selectedUser.id]: 0 }));
+    setUnreadMap((prev) => ({ ...prev, [peerId]: 0 }));
 
+    let cancelled = false;
     let unsubWatch: (() => void) | null = null;
+    let watchedConvId: string | null = null;
+
+    const attachWatch = (convId: string) => {
+      if (!convId || !uid || watchedConvId === convId) return;
+      if (unsubWatch) {
+        unsubWatch();
+        unsubWatch = null;
+      }
+      watchedConvId = convId;
+      try {
+        const watch = (convex as any).watchQuery(convexApi.messages.listMessages, {
+          conversationId: convId,
+          currentUserId: uid,
+        });
+        unsubWatch = watch.onUpdate(() => {
+          if (cancelled) return;
+          const currentMsgs = watch.localQueryResult();
+          if (Array.isArray(currentMsgs)) {
+            const formatted = currentMsgs.map(formatConvexMessage);
+            setMessages((prev) => {
+              const pendingOptimistic = prev.filter(
+                (m) =>
+                  m.clientMessageId &&
+                  !formatted.some(
+                    (f) =>
+                      (f.clientMessageId && f.clientMessageId === m.clientMessageId) ||
+                      f.id === m.id
+                  )
+              );
+              return [...formatted, ...pendingOptimistic];
+            });
+
+            void offlineStore.saveMessages(`conv:${convId}`, formatted);
+            void offlineStore.saveMessages(`peer:${uid}:${peerId}`, formatted);
+
+            // Acknowledge delivery if peer sent any messages currently marked as SENT
+            if (isNetworkOnline()) {
+              const hasIncomingSent = currentMsgs.some(
+                (m: any) => m.senderId !== uid && m.status === 'SENT'
+              );
+              if (hasIncomingSent) {
+                api.markMessagesDelivered(uid, convId);
+              }
+
+              // Turn to READ ONLY if the user is actively viewing and focused on the chat window!
+              const isActivelyViewing =
+                typeof document !== 'undefined' &&
+                !document.hidden &&
+                (typeof document.hasFocus === 'function' ? document.hasFocus() : true);
+              if (isActivelyViewing && sendReadReceiptsRef.current) {
+                (convex as any).mutation(convexApi.messages.markAsRead, {
+                  conversationId: convId,
+                  currentUserId: uid,
+                }).catch(() => {});
+              }
+            }
+          }
+        });
+      } catch (err) {
+        console.warn('[App] Failed to attach message watch:', err);
+      }
+    };
 
     const loadHistory = async () => {
-      try {
-        if (currentUser?.id) {
-          api.markMessagesDelivered(currentUser.id);
+      // 1. Hydrate cached conversation info and messages immediately when switching chats
+      if (isPeerSwitch) {
+        setMessages([]);
+        setActiveConvInfo({});
+      }
+      let hasCachedMessages = false;
+
+      if (uid) {
+        try {
+          const cachedConv = await offlineStore.getConversationInfo(uid, peerId);
+          if (cancelled) return;
+
+          if (cachedConv) {
+            setActiveConvInfo(cachedConv);
+            if (cachedConv.conversationId) {
+              attachWatch(cachedConv.conversationId);
+            }
+          }
+
+          const peerMsgs = await offlineStore.getMessages(`peer:${uid}:${peerId}`);
+          const convMsgs = cachedConv?.conversationId
+            ? await offlineStore.getMessages(`conv:${cachedConv.conversationId}`)
+            : [];
+          const cachedMsgs = convMsgs.length >= peerMsgs.length ? convMsgs : peerMsgs;
+
+          if (!cancelled && cachedMsgs.length > 0) {
+            hasCachedMessages = true;
+            setMessages(cachedMsgs);
+          }
+        } catch (cacheErr) {
+          console.warn('[App] Failed to hydrate cached messages:', cacheErr);
         }
-        const res = await api.getMessages(selectedUser.id);
-        setActiveConvInfo({
+      }
+
+      if (!isNetworkOnline()) return;
+
+      // 2. Fetch fresh messages when online, keeping cached messages intact on transient errors
+      try {
+        if (uid) {
+          api.markMessagesDelivered(uid);
+        }
+        const res = await api.getMessages(peerId);
+        if (cancelled) return;
+
+        const convInfo = {
           conversationId: res.conversationId,
           status: res.conversationStatus,
           initiatorId: res.initiatorId,
           isSelfVault: res.isSelfVault,
           pinnedMessageId: res.pinnedMessageId,
-        });
-        setMessages(res.messages);
-
-        if (res.conversationId) {
-          const watch = (convex as any).watchQuery(convexApi.messages.listMessages, {
-            conversationId: res.conversationId,
-            currentUserId: currentUser?.id,
-          });
-          unsubWatch = watch.onUpdate(() => {
-            const currentMsgs = watch.localQueryResult();
-            if (Array.isArray(currentMsgs)) {
-              const formatted = currentMsgs.map(formatConvexMessage);
-              setMessages((prev) => {
-                const pendingOptimistic = prev.filter(
-                  (m) =>
-                    m.clientMessageId &&
-                    !formatted.some(
-                      (f) =>
-                        (f.clientMessageId && f.clientMessageId === m.clientMessageId) ||
-                        f.id === m.id
-                    )
-                );
-                return [...formatted, ...pendingOptimistic];
-              });
-
-              // Acknowledge delivery if peer sent any messages currently marked as SENT
-              if (res.conversationId && currentUser?.id) {
-                const hasIncomingSent = currentMsgs.some(
-                  (m: any) => m.senderId !== currentUser.id && m.status === 'SENT'
-                );
-                if (hasIncomingSent) {
-                  api.markMessagesDelivered(currentUser.id, res.conversationId);
-                }
-              }
-
-              // Turn to READ ONLY if the user is actively viewing and focused on the chat window!
-              const isActivelyViewing = typeof document !== 'undefined' && !document.hidden && (typeof document.hasFocus === 'function' ? document.hasFocus() : true);
-              if (isActivelyViewing && currentUser?.sendReadReceipts !== false && currentUser?.id) {
-                (convex as any).mutation(convexApi.messages.markAsRead, {
-                  conversationId: res.conversationId,
-                  currentUserId: currentUser.id,
-                }).catch(() => {});
-              }
-            }
-          });
+        };
+        setActiveConvInfo(convInfo);
+        if (res.messages.length > 0 || !hasCachedMessages) {
+          setMessages(res.messages);
         }
 
-        const isUserFocused = typeof document !== 'undefined' && !document.hidden && (typeof document.hasFocus === 'function' ? document.hasFocus() : true);
-        if (isUserFocused && res.conversationId && currentUser?.id && currentUser?.sendReadReceipts !== false) {
+        if (uid) {
+          void offlineStore.saveConversationInfo(uid, peerId, convInfo);
+          if (res.conversationId) {
+            void offlineStore.saveMessages(`conv:${res.conversationId}`, res.messages);
+          }
+          void offlineStore.saveMessages(`peer:${uid}:${peerId}`, res.messages);
+        }
+
+        if (res.conversationId) {
+          attachWatch(res.conversationId);
+        }
+
+        const isUserFocused =
+          typeof document !== 'undefined' &&
+          !document.hidden &&
+          (typeof document.hasFocus === 'function' ? document.hasFocus() : true);
+        if (isUserFocused && res.conversationId && uid && sendReadReceiptsRef.current) {
           (convex as any).mutation(convexApi.messages.markAsRead, {
             conversationId: res.conversationId,
-            currentUserId: currentUser.id,
+            currentUserId: uid,
           }).catch(() => {});
         }
       } catch (err) {
-        console.error('[App] Failed to load messages:', err);
+        console.error('[App] Failed to load messages (keeping cached view):', err);
       }
     };
 
-    loadHistory();
+    void loadHistory();
 
     return () => {
+      cancelled = true;
       if (unsubWatch) unsubWatch();
     };
-  }, [selectedUser, socket, currentUser?.id, currentUser?.sendReadReceipts]);
+  }, [selectedUser?.id, currentUser?.id]);
 
   // Socket event listeners
   useEffect(() => {
@@ -558,26 +858,33 @@ export const AppContent: React.FC = () => {
             : u
         )
       );
-      if (selectedUser?.id === payload.userId) {
+      if (selectedUserRef.current?.id === payload.userId) {
         setSelectedUser((prev) => (prev ? { ...prev, status: payload.status } : null));
       }
     };
 
     const handleChatReceive = (msg: MessageDto) => {
-      const sender = users.find((u) => u.id === msg.senderId);
+      const sender = usersRef.current.find((u) => u.id === msg.senderId);
       const senderName = sender?.displayName || 'Chat.SO Message';
+      const myStatus = currentUserStatusRef.current;
 
       // Quiet social check: suppress chime if msg isSilent or if current user is in LOW_BATTERY or DEEP_FOCUS
-      const isSilent = msg.isSilent || currentUser?.status === 'LOW_BATTERY' || currentUser?.status === 'DEEP_FOCUS';
+      const isSilent = msg.isSilent || myStatus === 'LOW_BATTERY' || myStatus === 'DEEP_FOCUS';
 
       // Only suppress desktop pop-up if user is currently looking at this exact chat window
-      const isActivelyChatting = typeof document !== 'undefined' && !document.hidden && selectedUser?.id === msg.senderId;
+      const isActivelyChatting =
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        selectedUserRef.current?.id === msg.senderId;
 
       if (!isActivelyChatting) {
         NotificationService.notify(senderName, {
           body: msg.content || (msg.attachmentName ? `Attachment: ${msg.attachmentName}` : 'Sent an attachment'),
           tag: `chat-${msg.senderId}`,
           senderId: msg.senderId,
+          conversationId: msg.conversationId,
+          targetUserId: currentUserIdRef.current,
+          messageId: msg.id,
           silent: isSilent,
           onClick: () => {
             if (sender) {
@@ -594,7 +901,7 @@ export const AppContent: React.FC = () => {
         sound.playMessageChime();
       }
 
-      if (selectedUser?.id === msg.senderId) {
+      if (selectedUserRef.current?.id === msg.senderId) {
         setMessages((prev) => {
           if (prev.some((m) => m.id === msg.id || (m.clientMessageId && m.clientMessageId === msg.clientMessageId))) {
             return prev;
@@ -602,7 +909,7 @@ export const AppContent: React.FC = () => {
           return [...prev, msg];
         });
 
-        if (currentUser?.sendReadReceipts !== false) {
+        if (sendReadReceiptsRef.current) {
           socket.emit(SOCKET_EVENTS.CHAT_READ, {
             peerId: msg.senderId,
             lastReadMessageId: msg.id,
@@ -620,10 +927,11 @@ export const AppContent: React.FC = () => {
     };
 
     const handleChatRead = (payload: { readerId: string; lastReadMessageId?: string }) => {
-      if (selectedUser?.id === payload.readerId) {
+      if (selectedUserRef.current?.id === payload.readerId) {
+        const myUid = currentUserIdRef.current;
         setMessages((prev) =>
           prev.map((m) =>
-            m.senderId === currentUser?.id ? { ...m, status: 'READ' } : m
+            m.senderId === myUid ? { ...m, status: 'READ' } : m
           )
         );
       }
@@ -646,7 +954,7 @@ export const AppContent: React.FC = () => {
       socket.off(SOCKET_EVENTS.CHAT_READ, handleChatRead);
       socket.off(SOCKET_EVENTS.CHAT_TYPING, handleChatTyping);
     };
-  }, [socket, selectedUser, currentUser, users, handleSelectUser]);
+  }, [socket, handleSelectUser]);
 
   // Handle incoming call ringtone and OS notification
   useEffect(() => {
@@ -684,7 +992,7 @@ export const AppContent: React.FC = () => {
     voiceDuration?: number;
     pollId?: string;
   }) => {
-    if (!selectedUser || !currentUser) return;
+    if (!selectedUser || !currentUser || !isNetworkOnline()) return;
 
     const clientMessageId = crypto.randomUUID();
     const optimisticMessage: MessageDto = {
@@ -780,7 +1088,7 @@ export const AppContent: React.FC = () => {
   };
 
   const handleStartCall = (isVideo: boolean) => {
-    if (!selectedUser) return;
+    if (!selectedUser || !isNetworkOnline()) return;
     webrtc.startCall(selectedUser.id, selectedUser.displayName, isVideo);
   };
 
@@ -813,7 +1121,15 @@ export const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="chatso-app-root h-[100dvh] w-screen flex dark:bg-[#09090b] bg-[#fbfbfa] dark:text-slate-100 text-slate-900 overflow-hidden font-sans transition-colors duration-200">
+    <div className="chatso-app-root h-[100dvh] w-screen flex flex-col dark:bg-[#09090b] bg-[#fbfbfa] dark:text-slate-100 text-slate-900 overflow-hidden font-sans transition-colors duration-200">
+      {!isOnline && (
+        <div className="px-3 py-1.5 text-xs font-medium flex items-center justify-center gap-2 shrink-0 border-b dark:bg-amber-950/70 bg-amber-50 dark:border-amber-500/25 border-amber-200 dark:text-amber-200 text-amber-900">
+          <WifiOff className="w-3.5 h-3.5 shrink-0" />
+          <span>Offline</span>
+        </div>
+      )}
+
+      <div className="flex-1 min-h-0 flex overflow-hidden">
       {/* Desktop Navigation Rail (Stitch 64px Slim Bar) */}
       <NavigationRail
         activeTab={activeTab}
@@ -826,6 +1142,24 @@ export const AppContent: React.FC = () => {
         }}
         unreadChatsCount={totalUnreadChats}
         pendingRequestsCount={pendingRequestsCount}
+        onOpenArcade={() => {
+          setActiveTab('chats');
+          if (!selectedUser && !selectedCircleId && currentUser) {
+            handleSelectUser({
+              id: currentUser.id,
+              username: currentUser.username,
+              email: currentUser.email,
+              displayName: 'My Space (Personal Vault)',
+              avatarUrl: currentUser.avatarUrl,
+              status: 'ONLINE',
+              lastSeenAt: new Date().toISOString(),
+              createdAt: new Date().toISOString(),
+            });
+          }
+          setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('chatso:open-game-tray'));
+          }, 150);
+        }}
       />
 
       {/* Left Sidebar (Contacts, Circles, Vault, Calls, Settings) */}
@@ -840,7 +1174,10 @@ export const AppContent: React.FC = () => {
           lastMessageMap={lastMessageMap}
           onOpenNotificationsPanel={handleOpenNotificationsPanel}
           unreadNotificationsCount={unreadNotificationsCount}
-          onStartCall={(user, isVideo) => webrtc.startCall(user.id, user.displayName, isVideo)}
+          onStartCall={(user, isVideo) => {
+            if (!isNetworkOnline()) return;
+            webrtc.startCall(user.id, user.displayName, isVideo);
+          }}
           activeTab={activeTab}
           onTabChange={(tab) => {
             setActiveTab(tab);
@@ -886,6 +1223,30 @@ export const AppContent: React.FC = () => {
           <p className="text-xs dark:text-slate-400 text-slate-500 mt-1 max-w-sm">
             Select a quiet conversation, visit your Personal Vault, or join an Intimate Circle.
           </p>
+          {currentUser && (
+            <button
+              type="button"
+              onClick={() => {
+                handleSelectUser({
+                  id: currentUser.id,
+                  username: currentUser.username,
+                  email: currentUser.email,
+                  displayName: 'My Space (Personal Vault)',
+                  avatarUrl: currentUser.avatarUrl,
+                  status: 'ONLINE',
+                  lastSeenAt: new Date().toISOString(),
+                  createdAt: new Date().toISOString(),
+                });
+                setTimeout(() => {
+                  window.dispatchEvent(new CustomEvent('chatso:open-game-tray'));
+                }, 150);
+              }}
+              className="mt-5 px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-500 dark:text-emerald-400 text-xs font-semibold flex items-center gap-2 transition-all active:scale-[0.98] shadow-xs cursor-pointer"
+            >
+              <Gamepad2 className="w-4 h-4" />
+              <span>Launch GamePigeon Arcade</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -922,6 +1283,7 @@ export const AppContent: React.FC = () => {
         onAccept={webrtc.acceptCall}
         onReject={webrtc.rejectCall}
       />
+      </div>
     </div>
   );
 };

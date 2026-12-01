@@ -39,12 +39,15 @@ import {
   Trash2,
   Eye,
   Keyboard,
+  Gamepad2,
 } from 'lucide-react';
 import { convex, api as convexApi } from '../convex.js';
 import { api } from '../services/api.js';
 import { NotificationService } from '../services/notifications.js';
 import { CreateCircleModal } from './CreateCircleModal.js';
 import { SavedMessagesModal } from './SavedMessagesModal.js';
+import { offlineStore } from '../services/offlineStore.js';
+import { isNetworkOnline } from '../services/offlineSync.js';
 
 interface SidebarProps {
   users: UserProfile[];
@@ -232,9 +235,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   }, []);
 
-  // Watch Circles
+  const [isOnline, setIsOnline] = useState<boolean>(() => isNetworkOnline());
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Watch Circles (hydrate immediately from offlineStore cache)
   useEffect(() => {
     if (!currentUser?.id) return;
+    const cachedCircles = offlineStore.getCircles(currentUser.id);
+    if (cachedCircles.length > 0) {
+      setMyCircles((prev) => (prev.length > 0 ? prev : cachedCircles));
+    }
+
     let unsub: (() => void) | null = null;
     try {
       const watch = (convex as any).watchQuery(convexApi.circles.listMyCircles, {
@@ -242,7 +263,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       });
       unsub = watch.onUpdate(() => {
         const res = watch.localQueryResult();
-        if (Array.isArray(res)) setMyCircles(res);
+        if (Array.isArray(res)) {
+          if (res.length > 0 || isNetworkOnline()) {
+            setMyCircles(res);
+          }
+          if (res.length > 0) {
+            offlineStore.saveCircles(currentUser.id, res);
+          }
+        }
       });
     } catch (err) {
       console.warn('Circles watch error:', err);
@@ -295,7 +323,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Debounced search
   useEffect(() => {
     const q = searchQuery.trim();
-    if (q.length < 2 || activeTab !== 'chats') {
+    if (q.length < 2 || activeTab !== 'chats' || !isOnline) {
       setDirectoryResults([]);
       setIsSearchingDirectory(false);
       return;
@@ -315,12 +343,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [searchQuery, activeTab, users]);
+  }, [searchQuery, activeTab, users, isOnline]);
 
   // Debounced New Chat modal search
   useEffect(() => {
     const q = newChatQuery.trim();
-    if (q.length < 2) {
+    if (q.length < 2 || !isOnline) {
       setNewChatResults([]);
       setIsSearchingNewChat(false);
       return;
@@ -339,7 +367,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [newChatQuery]);
+  }, [newChatQuery, isOnline]);
 
   const handleStatusChange = async (status: UserStatus) => {
     setIsStatusMenuOpen(false);
@@ -650,6 +678,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </button>
 
+          {/* Pinned "GamePigeon Arcade" Quick-Launch Card */}
+          <button
+            type="button"
+            onClick={() => {
+              if (!selectedUser && !selectedCircleId) {
+                handleOpenPersonalVault();
+              }
+              setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('chatso:open-game-tray'));
+              }, 120);
+            }}
+            className="w-full p-2.5 mb-1.5 rounded-xl dark:bg-gradient-to-r dark:from-emerald-500/12 dark:to-teal-500/10 dark:hover:from-emerald-500/20 dark:hover:to-teal-500/20 dark:border-emerald-500/25 bg-emerald-50/80 hover:bg-emerald-100/80 border border-emerald-200 flex items-center gap-3 text-left transition-all group shadow-sm active:scale-[0.99]"
+          >
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shrink-0 shadow-md">
+              <Gamepad2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold dark:text-white text-slate-900 group-hover:text-emerald-500">
+                  GamePigeon Arcade
+                </span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold">
+                  5 Games
+                </span>
+              </div>
+              <p className="text-[11px] dark:text-slate-400 text-slate-600 truncate mt-0.5">
+                8-Ball Pool • Connect 4 • Chess • Archery • Wordle
+              </p>
+            </div>
+          </button>
+
           {/* Normal Chats list */}
           {filteredUsers.length === 0 && directoryResults.length === 0 ? (
             <div className="text-center py-12 px-4 dark:text-slate-500 text-slate-400">
@@ -915,12 +974,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {/* Call Back Button */}
                   <button
                     type="button"
+                    disabled={!isOnline}
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (!isOnline) return;
                       if (call.peer) onStartCall?.(call.peer, call.isVideo);
                     }}
-                    title={`Call ${peerName}`}
-                    className="p-2 rounded-xl dark:bg-white/5 dark:hover:bg-indigo-600 dark:text-slate-300 dark:hover:text-white bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white transition-all shrink-0 active:scale-95 shadow-xs"
+                    title={!isOnline ? 'Offline' : `Call ${peerName}`}
+                    className="p-2 rounded-xl dark:bg-white/5 dark:hover:bg-indigo-600 dark:text-slate-300 dark:hover:text-white bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white transition-all shrink-0 active:scale-95 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {call.isVideo ? <Video className="w-4 h-4" /> : <Phone className="w-4 h-4" />}
                   </button>
