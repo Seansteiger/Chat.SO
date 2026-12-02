@@ -17,6 +17,19 @@ interface EmojiProps {
   size?: number;
   animated?: boolean;
   interactive?: boolean;
+  loading?: 'eager' | 'lazy';
+  inDrawer?: boolean;
+  onClick?: React.MouseEventHandler<HTMLElement>;
+}
+
+// Module-level cache of URLs that failed to load so subsequent renders skip straight to working fallbacks
+const failedUrlCache = new Set<string>();
+
+function findFirstValidIndex(urls: string[], startFrom = 0): number {
+  for (let i = startFrom; i < urls.length; i++) {
+    if (!failedUrlCache.has(urls[i])) return i;
+  }
+  return urls.length;
 }
 
 type ParticleTheme = 'hearts' | 'fire' | 'confetti' | 'laugh' | 'default';
@@ -138,7 +151,7 @@ function renderParticleShape(p: ParticleSpec) {
   return <span className="block w-2 h-2 rounded-full" style={{ backgroundColor: p.color }} />;
 }
 
-export const Emoji: React.FC<EmojiProps> = ({
+const EmojiComponent: React.FC<EmojiProps> = ({
   emoji,
   setId,
   className = 'w-5 h-5 inline-block select-none pointer-events-none shrink-0',
@@ -146,10 +159,14 @@ export const Emoji: React.FC<EmojiProps> = ({
   size = 20,
   animated = false,
   interactive = false,
+  loading,
+  inDrawer = false,
+  onClick,
 }) => {
   const { currentSet } = useEmojiSet();
   const setDefinition = setId ? EMOJI_SETS[setId] || currentSet : currentSet;
   const useTelegramAnimated = animated && (setDefinition.id === 'telegram' || setId === 'telegram');
+  const effectiveLoading = loading ?? (inDrawer ? 'lazy' : 'eager');
 
   const candidateUrls = useMemo(() => {
     const urls: string[] = [];
@@ -170,15 +187,16 @@ export const Emoji: React.FC<EmojiProps> = ({
     return urls;
   }, [emoji, setDefinition.cdnSource, useTelegramAnimated]);
 
-  const [attemptIndex, setAttemptIndex] = useState(0);
+  const [attemptIndex, setAttemptIndex] = useState(() => findFirstValidIndex(candidateUrls, 0));
   const [burstKey, setBurstKey] = useState(0);
+  const [drawerPopKey, setDrawerPopKey] = useState(0);
   const [particles, setParticles] = useState<ParticleSpec[]>([]);
   const burstTimerRef = useRef<number | null>(null);
 
-  // Reset image resolution stage if emoji, set, or animation mode changes
+  // Reset image resolution stage if candidate URLs change, skipping already-known broken URLs
   useEffect(() => {
-    setAttemptIndex(0);
-  }, [emoji, setDefinition.id, useTelegramAnimated]);
+    setAttemptIndex(findFirstValidIndex(candidateUrls, 0));
+  }, [candidateUrls]);
 
   useEffect(() => {
     return () => {
@@ -204,79 +222,111 @@ export const Emoji: React.FC<EmojiProps> = ({
 
   const activeSrc = attemptIndex < candidateUrls.length ? candidateUrls[attemptIndex] : null;
 
+  const imgClassName = `${className} object-contain${inDrawer ? ' telemoji-drawer-emoji' : ''}${
+    inDrawer && drawerPopKey > 0 ? ' telemoji-drawer-pop' : ''
+  }`;
+
   const emojiVisual = activeSrc ? (
     <img
+      key={inDrawer && drawerPopKey > 0 ? `pop-${drawerPopKey}` : undefined}
       src={activeSrc}
       alt={emoji}
       width={size}
       height={size}
-      loading="eager"
+      loading={effectiveLoading}
       decoding="async"
       draggable={false}
       onError={() => {
-        setAttemptIndex((idx) => idx + 1);
+        failedUrlCache.add(activeSrc);
+        setAttemptIndex((idx) => findFirstValidIndex(candidateUrls, idx + 1));
       }}
-      className={`${className} object-contain`}
+      className={imgClassName}
     />
   ) : (
     <span className={fallbackClassName}>{emoji}</span>
   );
 
-  if (!interactive) {
-    return emojiVisual;
+  if (interactive) {
+    return (
+      <span
+        role="button"
+        tabIndex={0}
+        aria-label={`React or pop ${emoji}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          triggerInteractiveBurst();
+          onClick?.(e);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            triggerInteractiveBurst();
+          }
+        }}
+        className="relative inline-flex items-center justify-center pointer-events-auto cursor-pointer select-none focus:outline-none"
+      >
+        <span
+          key={burstKey > 0 ? `bounce-${burstKey}` : 'idle'}
+          className={`inline-flex items-center justify-center transition-transform duration-150 active:scale-90 hover:scale-110 ${
+            burstKey > 0 ? 'telemoji-bounce-active' : ''
+          }`}
+        >
+          {emojiVisual}
+        </span>
+
+        {particles.length > 0 && (
+          <span
+            key={`particles-${burstKey}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-visible z-20"
+          >
+            {particles.map((p) => (
+              <span
+                key={p.id}
+                className="telemoji-particle"
+                style={
+                  {
+                    '--tx': `${p.tx}px`,
+                    '--ty': `${p.ty}px`,
+                    '--rot': `${p.rot}deg`,
+                    '--pscale': p.scale,
+                    animationDelay: `${p.delay}ms`,
+                  } as React.CSSProperties
+                }
+              >
+                {renderParticleShape(p)}
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+    );
   }
 
-  return (
-    <span
-      role="button"
-      tabIndex={0}
-      aria-label={`React or pop ${emoji}`}
-      onClick={(e) => {
-        e.stopPropagation();
-        triggerInteractiveBurst();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          triggerInteractiveBurst();
-        }
-      }}
-      className="relative inline-flex items-center justify-center pointer-events-auto cursor-pointer select-none focus:outline-none"
-    >
+  if (inDrawer && onClick) {
+    return (
       <span
-        key={burstKey > 0 ? `bounce-${burstKey}` : 'idle'}
-        className={`inline-flex items-center justify-center transition-transform duration-150 active:scale-90 hover:scale-110 ${
-          burstKey > 0 ? 'telemoji-bounce-active' : ''
-        }`}
+        role="button"
+        tabIndex={0}
+        aria-label={emoji}
+        onClick={(e) => {
+          setDrawerPopKey((k) => k + 1);
+          onClick(e);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setDrawerPopKey((k) => k + 1);
+          }
+        }}
+        className="inline-flex items-center justify-center cursor-pointer select-none focus:outline-none"
       >
         {emojiVisual}
       </span>
+    );
+  }
 
-      {particles.length > 0 && (
-        <span
-          key={`particles-${burstKey}`}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-visible z-20"
-        >
-          {particles.map((p) => (
-            <span
-              key={p.id}
-              className="telemoji-particle"
-              style={
-                {
-                  '--tx': `${p.tx}px`,
-                  '--ty': `${p.ty}px`,
-                  '--rot': `${p.rot}deg`,
-                  '--pscale': p.scale,
-                  animationDelay: `${p.delay}ms`,
-                } as React.CSSProperties
-              }
-            >
-              {renderParticleShape(p)}
-            </span>
-          ))}
-        </span>
-      )}
-    </span>
-  );
+  return emojiVisual;
 };
+
+export const Emoji = React.memo(EmojiComponent);

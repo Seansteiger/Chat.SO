@@ -24,6 +24,7 @@ export default defineSchema({
     sessionToken: v.optional(v.string()),
     isEmailVerified: v.optional(v.boolean()),
     botUnlocks: v.optional(v.record(v.string(), v.number())),
+    wallpaperSettings: v.optional(v.string()),
   })
     .index("by_username", ["username"])
     .index("by_email", ["email"])

@@ -39,6 +39,7 @@ export function formatConvexUser(user: any): UserProfile {
     sendTypingIndicators: user.sendTypingIndicators !== false,
     allowCalls: user.allowCalls !== false,
     botUnlocks: user.botUnlocks || {},
+    wallpaperSettings: user.wallpaperSettings || null,
     lastSeenAt: new Date(user.lastSeenAt || Date.now()).toISOString(),
     createdAt: new Date(user._creationTime || user.createdAt || Date.now()).toISOString(),
   };
@@ -217,20 +218,30 @@ export const api = {
     }
   },
 
-  updateProfile: async (data: UpdateProfileInput & { bio?: string; sendReadReceipts?: boolean; sendTypingIndicators?: boolean; allowCalls?: boolean }) => {
+  updateProfile: async (data: UpdateProfileInput & { bio?: string; sendReadReceipts?: boolean; sendTypingIndicators?: boolean; allowCalls?: boolean; clearAvatar?: boolean; wallpaperSettings?: string | null }) => {
     const me = await api.getMe();
+    const shouldClearAvatar = data.clearAvatar === true || data.avatarUrl === null;
     const updated = await convex.mutation(convexApi.users.updateProfile, {
       userId: me.user.id as any,
       displayName: data.displayName,
-      avatarUrl: data.avatarUrl || undefined,
+      avatarUrl: shouldClearAvatar ? undefined : (data.avatarUrl || undefined),
+      clearAvatar: shouldClearAvatar ? true : undefined,
       status: data.status,
       phoneNumber: data.phoneNumber || undefined,
       bio: data.bio,
       sendReadReceipts: data.sendReadReceipts,
       sendTypingIndicators: data.sendTypingIndicators,
       allowCalls: data.allowCalls,
+      wallpaperSettings: data.wallpaperSettings ?? undefined,
     });
     return { user: formatConvexUser(updated) };
+  },
+
+  updateWallpaperSettings: async (userId: string, wallpaperSettings: string) => {
+    return await convex.mutation(convexApi.users.updateWallpaperSettings, {
+      userId: userId as any,
+      wallpaperSettings,
+    });
   },
 
   setPresence: async (status: 'ONLINE' | 'BUSY' | 'OFFLINE' | 'LOW_BATTERY' | 'DEEP_FOCUS', userId?: string) => {

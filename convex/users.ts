@@ -375,6 +375,7 @@ export const updateProfile = mutation({
     userId: v.id("users"),
     displayName: v.optional(v.string()),
     avatarUrl: v.optional(v.string()),
+    clearAvatar: v.optional(v.boolean()),
     status: v.optional(
       v.union(
         v.literal("ONLINE"),
@@ -389,6 +390,7 @@ export const updateProfile = mutation({
     sendReadReceipts: v.optional(v.boolean()),
     sendTypingIndicators: v.optional(v.boolean()),
     allowCalls: v.optional(v.boolean()),
+    wallpaperSettings: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const user = await ctx.db.get(args.userId);
@@ -396,7 +398,11 @@ export const updateProfile = mutation({
 
     const patch: any = { lastSeenAt: Date.now() };
     if (args.displayName !== undefined) patch.displayName = args.displayName;
-    if (args.avatarUrl !== undefined) patch.avatarUrl = args.avatarUrl;
+    if (args.clearAvatar === true) {
+      patch.avatarUrl = undefined;
+    } else if (args.avatarUrl !== undefined) {
+      patch.avatarUrl = args.avatarUrl;
+    }
     if (args.status !== undefined) patch.status = args.status;
     if (args.phoneNumber !== undefined) {
       patch.phoneNumber = args.phoneNumber ? args.phoneNumber.trim() : undefined;
@@ -405,8 +411,24 @@ export const updateProfile = mutation({
     if (args.sendReadReceipts !== undefined) patch.sendReadReceipts = args.sendReadReceipts;
     if (args.sendTypingIndicators !== undefined) patch.sendTypingIndicators = args.sendTypingIndicators;
     if (args.allowCalls !== undefined) patch.allowCalls = args.allowCalls;
+    if (args.wallpaperSettings !== undefined) patch.wallpaperSettings = args.wallpaperSettings;
 
     await ctx.db.patch(args.userId, patch);
+    return await ctx.db.get(args.userId);
+  },
+});
+
+export const updateWallpaperSettings = mutation({
+  args: {
+    userId: v.id("users"),
+    wallpaperSettings: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const user = await ctx.db.get(args.userId);
+    if (!user) throw new Error("User not found");
+    await ctx.db.patch(args.userId, {
+      wallpaperSettings: args.wallpaperSettings,
+    });
     return await ctx.db.get(args.userId);
   },
 });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chatso-v20';
+const CACHE_NAME = 'chatso-v21';
 const GAMES_CACHE_NAME = 'chatso-games-v18';
 const CONVEX_URL = 'https://accomplished-caiman-728.convex.cloud';
 const STATIC_ASSETS = [

@@ -20,10 +20,16 @@ import {
   PhoneOff,
   Smile,
   Bell,
+  Crop,
+  Image as ImageIcon,
+  Sparkles,
 } from 'lucide-react';
 import { useEmojiSet } from '../hooks/useEmojiSet.js';
 import { Emoji } from './Emoji.js';
 import { NotificationService } from '../services/notifications.js';
+import { AvatarEditorModal } from './AvatarEditorModal.js';
+import { WallpaperModal } from './WallpaperModal.js';
+import { useWallpaper } from '../hooks/useWallpaper.js';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -50,10 +56,55 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
   // Emoji preferences
   const { setId, currentSet, changeSet, availableSets } = useEmojiSet();
 
+  // Global wallpaper preferences
+  const { globalWallpaper, getPresetById } = useWallpaper();
+  const [isWallpaperModalOpen, setIsWallpaperModalOpen] = useState(false);
+
+  // Avatar editor modal state
+  const [editorImageSrc, setEditorImageSrc] = useState<string | null>(null);
+  const [isAvatarEditorOpen, setIsAvatarEditorOpen] = useState(false);
+  const objectUrlRef = useRef<string | null>(null);
+
   const [isUploading, setIsUploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const revokePendingObjectUrl = () => {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+  };
+
+  // Sync all form fields whenever modal opens or user profile updates
+  useEffect(() => {
+    if (isOpen && user) {
+      setDisplayName(user.displayName || '');
+      setPhoneNumber(user.phoneNumber || '');
+      setBio(user.bio || '');
+      setStatus((user.status as UserStatus) || 'ONLINE');
+      setAvatarUrl(user.avatarUrl || null);
+      setSendReadReceipts(user.sendReadReceipts !== false);
+      setSendTypingIndicators(user.sendTypingIndicators !== false);
+      setAllowCalls(user.allowCalls !== false);
+      setErrorMessage(null);
+      setSuccessMessage(null);
+    }
+    if (!isOpen) {
+      setIsAvatarEditorOpen(false);
+      setEditorImageSrc(null);
+      setIsWallpaperModalOpen(false);
+      revokePendingObjectUrl();
+    }
+  }, [isOpen, user]);
+
+  // Clean up object URL on unmount
+  useEffect(() => {
+    return () => {
+      revokePendingObjectUrl();
+    };
+  }, []);
 
   // Watch active sessions
   useEffect(() => {
@@ -77,24 +128,74 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
 
   if (!isOpen) return null;
 
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setErrorMessage('Please select a valid image file (PNG, JPG, WebP, etc.).');
+      return;
+    }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
       setErrorMessage('Avatar image exceeds 50MB limit.');
       return;
     }
 
+    setErrorMessage(null);
+    revokePendingObjectUrl();
+    const objUrl = URL.createObjectURL(file);
+    objectUrlRef.current = objUrl;
+    setEditorImageSrc(objUrl);
+    setIsAvatarEditorOpen(true);
+  };
+
+  const handleCloseAvatarEditor = () => {
+    setIsAvatarEditorOpen(false);
+    setEditorImageSrc(null);
+    revokePendingObjectUrl();
+  };
+
+  const handleAvatarEditorSave = async (croppedFile: File) => {
     setIsUploading(true);
     setErrorMessage(null);
+    setSuccessMessage(null);
 
     try {
-      const res = await uploadFileDirectly(file);
+      const res = await uploadFileDirectly(croppedFile);
       setAvatarUrl(res.publicUrl);
-      setSuccessMessage('Avatar uploaded!');
+      await updateProfile({ avatarUrl: res.publicUrl });
+      handleCloseAvatarEditor();
+      setSuccessMessage('Profile picture updated!');
     } catch (err: any) {
       setErrorMessage(err.message || 'Avatar upload failed');
+      throw err;
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleEditCurrentAvatar = () => {
+    if (!avatarUrl) return;
+    setErrorMessage(null);
+    revokePendingObjectUrl();
+    setEditorImageSrc(avatarUrl);
+    setIsAvatarEditorOpen(true);
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!avatarUrl || isUploading) return;
+    setIsUploading(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      setAvatarUrl(null);
+      await updateProfile({ avatarUrl: null });
+      setSuccessMessage('Profile picture removed.');
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Failed to remove profile picture');
     } finally {
       setIsUploading(false);
     }
@@ -136,7 +237,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md overflow-y-auto overflow-x-hidden">
+    <>
+      <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md overflow-y-auto overflow-x-hidden">
       <div className="min-h-full w-full flex flex-col items-center justify-start p-4 py-8 sm:py-12">
         <div className="w-full max-w-lg my-auto rounded-2xl p-6 dark:glass-panel bg-white text-slate-900 dark:text-white border dark:border-white/10 border-slate-200 shadow-2xl relative space-y-5 transition-colors">
           <button
@@ -204,9 +306,81 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
               </div>
             </div>
 
-            {/* Avatar Upload */}
+            {/* Global Chat Wallpaper Card */}
+            {(() => {
+              const preset =
+                globalWallpaper?.type === 'preset' ? getPresetById(globalWallpaper.value) : null;
+              const presetAny = preset as any;
+              const presetBg =
+                presetAny?.background ||
+                presetAny?.gradient ||
+                presetAny?.css ||
+                presetAny?.preview ||
+                null;
+              const isCustom = globalWallpaper?.type === 'custom' && Boolean(globalWallpaper.value);
+              const isDefaultTheme =
+                !globalWallpaper ||
+                (globalWallpaper.type === 'preset' &&
+                  (globalWallpaper.value === 'default' || !presetBg));
+              const wallpaperLabel = isCustom
+                ? 'Custom Photo'
+                : isDefaultTheme
+                  ? 'Default Theme'
+                  : presetAny?.name || presetAny?.label || 'Preset Wallpaper';
+
+              return (
+                <div className="p-3.5 rounded-xl dark:bg-slate-900/70 bg-slate-50 border dark:border-white/10 border-slate-200 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="relative w-12 h-12 rounded-xl overflow-hidden shrink-0 border dark:border-white/15 border-slate-300 shadow-xs bg-slate-200 dark:bg-slate-800 flex items-center justify-center">
+                      {isCustom ? (
+                        <img
+                          src={globalWallpaper.value}
+                          alt="Chat wallpaper preview"
+                          className="w-full h-full object-cover"
+                          style={{
+                            filter: globalWallpaper.blur
+                              ? `blur(${Math.min(4, globalWallpaper.blur * 0.25)}px)`
+                              : undefined,
+                          }}
+                        />
+                      ) : presetBg ? (
+                        <div className="w-full h-full" style={{ background: presetBg }} />
+                      ) : (
+                        <Sparkles className="w-4 h-4 text-indigo-500" />
+                      )}
+                      {globalWallpaper && globalWallpaper.dimming > 0 && !isDefaultTheme && (
+                        <div
+                          className="absolute inset-0 bg-black pointer-events-none"
+                          style={{ opacity: Math.min(0.75, globalWallpaper.dimming / 100) }}
+                        />
+                      )}
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold dark:text-white text-slate-900">
+                        <ImageIcon className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                        <span>Chat Wallpaper</span>
+                      </div>
+                      <p className="text-[11px] dark:text-slate-400 text-slate-500 truncate">
+                        {wallpaperLabel}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsWallpaperModalOpen(true)}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors shadow-xs shrink-0"
+                  >
+                    Customize
+                  </button>
+                </div>
+              );
+            })()}
+
+            {/* Mobile-Friendly Profile Picture Section */}
             <div className="flex flex-col items-center justify-center mb-2">
-              <div className="relative group">
+              <div className="relative">
                 {avatarUrl ? (
                   <img
                     src={avatarUrl}
@@ -222,7 +396,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
                 <input
                   type="file"
                   ref={fileInputRef}
-                  onChange={handleAvatarUpload}
+                  onChange={handleAvatarFileSelect}
                   accept="image/*"
                   className="hidden"
                 />
@@ -231,17 +405,53 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isUploading}
-                  title="Change Avatar"
-                  className="absolute inset-0 rounded-2xl bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity border border-white/20"
+                  title="Change profile photo"
+                  aria-label="Change profile photo"
+                  className="absolute -bottom-1.5 -right-1.5 w-8 h-8 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-lg border-2 border-white dark:border-slate-900 transition-colors disabled:opacity-60"
                 >
                   {isUploading ? (
-                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   ) : (
-                    <Camera className="w-6 h-6" />
+                    <Camera className="w-4 h-4" />
                   )}
                 </button>
               </div>
-              <p className="text-[11px] dark:text-slate-400 text-slate-500 mt-2">Click image to upload avatar</p>
+
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full dark:bg-white/10 bg-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 dark:text-slate-200 text-slate-700 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Change Photo</span>
+                </button>
+
+                {avatarUrl && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleEditCurrentAvatar}
+                      disabled={isUploading}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full dark:bg-indigo-500/15 bg-indigo-50 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                    >
+                      <Crop className="w-3.5 h-3.5" />
+                      <span>Edit Crop</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleRemoveAvatar}
+                      disabled={isUploading}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full dark:bg-red-500/15 bg-red-50 hover:bg-red-100 dark:hover:bg-red-500/25 text-red-600 dark:text-red-400 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove</span>
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             {/* Display Name */}
@@ -535,6 +745,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
           </form>
         </div>
       </div>
-    </div>
+      </div>
+
+      <AvatarEditorModal
+        isOpen={isAvatarEditorOpen}
+        imageSrc={editorImageSrc}
+        onClose={handleCloseAvatarEditor}
+        onSave={handleAvatarEditorSave}
+        onPickNewPhoto={() => fileInputRef.current?.click()}
+      />
+
+      <WallpaperModal
+        isOpen={isWallpaperModalOpen}
+        onClose={() => setIsWallpaperModalOpen(false)}
+      />
+    </>
   );
 };

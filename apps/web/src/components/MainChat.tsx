@@ -37,6 +37,7 @@ import {
   Smile,
   Plus,
   Gamepad2,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { MarkdownText, isEmojiOnlyMessage } from './MarkdownText.js';
 import { VoiceNotePlayer } from './VoiceNotePlayer.js';
@@ -48,6 +49,9 @@ import { EmojiPickerDrawer } from './EmojiPickerDrawer.js';
 import { TelegramStickerMessage } from './TelegramStickerMessage.js';
 import { isStickerMessage, STICKER_MIME, StickerItem } from '../constants/stickerPacks.js';
 import { useEmojiSet } from '../hooks/useEmojiSet.js';
+import { useWallpaper } from '../hooks/useWallpaper.js';
+import { ChatWallpaperLayer } from './ChatWallpaperLayer.js';
+import { WallpaperModal } from './WallpaperModal.js';
 import { GameLauncherTray, GameLaunchOptions } from './GameLauncherTray.js';
 import { GameMessageCard } from './GameMessageCard.js';
 import { GameModal } from './GameModal.js';
@@ -118,6 +122,11 @@ export const MainChat: React.FC<MainChatProps> = ({
   const [reactingMessageId, setReactingMessageId] = useState<string | null>(null);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
   const attachMenuRef = useRef<HTMLDivElement>(null);
+
+  // Chat wallpaper
+  const [isWallpaperModalOpen, setIsWallpaperModalOpen] = useState(false);
+  const { getChatWallpaper, hasChatOverride } = useWallpaper();
+  const activeWallpaper = getChatWallpaper(peer.id);
 
   // iMessage GamePigeon Mini-Games
   const [isGameTrayOpen, setIsGameTrayOpen] = useState(false);
@@ -292,6 +301,7 @@ export const MainChat: React.FC<MainChatProps> = ({
       });
       setInputText('');
       setReplyingTo(null);
+      setIsEmojiPickerOpen(false);
       if (currentUser?.sendTypingIndicators !== false) {
         onSendTyping(false);
       }
@@ -590,8 +600,10 @@ export const MainChat: React.FC<MainChatProps> = ({
 
   return (
     <div className="chatso-main-chat flex-1 h-full flex flex-col dark:bg-[#09090b] bg-[#fbfbfa] relative overflow-hidden transition-colors">
+      <ChatWallpaperLayer wallpaper={activeWallpaper} />
+
       {/* Top Bar (Stitch Precision Header) */}
-      <div className="chatso-header h-16 px-3.5 md:px-6 border-b dark:border-white/[0.08] border-slate-200 flex items-center justify-between dark:bg-[#121215]/80 bg-white/90 backdrop-blur-md shrink-0 z-10 transition-colors">
+      <div className="chatso-header relative z-10 h-16 px-3.5 md:px-6 border-b dark:border-white/[0.08] border-slate-200 flex items-center justify-between dark:bg-[#121215]/80 bg-white/90 backdrop-blur-md shrink-0 transition-colors">
         <div className="flex items-center gap-2 md:gap-3 min-w-0">
           {onBack && (
             <button
@@ -687,6 +699,19 @@ export const MainChat: React.FC<MainChatProps> = ({
             <Search className="w-4 h-4" />
           </button>
 
+          {/* Chat Wallpaper button */}
+          <button
+            type="button"
+            onClick={() => setIsWallpaperModalOpen(true)}
+            title="Chat Wallpaper"
+            className="relative p-2 rounded-xl dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900 border transition-colors"
+          >
+            <ImageIcon className="w-4 h-4" />
+            {hasChatOverride(peer.id) && (
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-indigo-500" />
+            )}
+          </button>
+
           {/* Context Drawer Toggle */}
           {conversationId && (
             <button
@@ -740,7 +765,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
       {/* In-Chat Search Bar */}
       {isSearchOpen && (
-        <div className="px-4 py-2.5 dark:bg-[#18181b] bg-slate-100 border-b dark:border-white/10 border-slate-200 flex items-center justify-between gap-3 text-xs animate-in slide-in-from-top-2">
+        <div className="relative z-10 px-4 py-2.5 dark:bg-[#18181b] bg-slate-100 border-b dark:border-white/10 border-slate-200 flex items-center justify-between gap-3 text-xs animate-in slide-in-from-top-2">
           <div className="flex items-center gap-2 flex-1">
             <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
@@ -795,7 +820,7 @@ export const MainChat: React.FC<MainChatProps> = ({
       {pinnedMessage && (
         <div
           onClick={() => jumpToMessage(pinnedMessage.id)}
-          className="px-4 py-2 dark:bg-[#18181b] bg-amber-50/80 border-b dark:border-white/10 border-amber-200/80 flex items-center justify-between gap-3 text-xs cursor-pointer dark:hover:bg-[#201f22] hover:bg-amber-100/80 transition-colors shadow-xs"
+          className="relative z-10 px-4 py-2 dark:bg-[#18181b] bg-amber-50/80 border-b dark:border-white/10 border-amber-200/80 flex items-center justify-between gap-3 text-xs cursor-pointer dark:hover:bg-[#201f22] hover:bg-amber-100/80 transition-colors shadow-xs"
         >
           <div className="flex items-center gap-2 min-w-0">
             <Pin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -818,7 +843,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
       {/* Handshake Gatekeeper Request Banner */}
       {isPendingHandshake && (
-        <div className="m-4 p-3.5 rounded-2xl dark:bg-[#18181b] bg-indigo-50/70 border dark:border-indigo-500/30 border-indigo-200 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+        <div className="relative z-10 m-4 p-3.5 rounded-2xl dark:bg-[#18181b] bg-indigo-50/70 border dark:border-indigo-500/30 border-indigo-200 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-start gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-indigo-600/20 text-indigo-500 flex items-center justify-center shrink-0 mt-0.5">
               <ShieldAlert className="w-4 h-4" />
@@ -852,7 +877,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
       {/* Social Battery Notice for Caller */}
       {!isSelfVault && isPeerCallsMuted && (
-        <div className="mx-4 mt-2 p-2.5 rounded-xl dark:bg-amber-500/10 dark:border-amber-500/20 bg-amber-50 border border-amber-200 flex items-center gap-2 text-xs text-amber-600 dark:text-amber-300">
+        <div className="relative z-10 mx-4 mt-2 p-2.5 rounded-xl dark:bg-amber-500/10 dark:border-amber-500/20 bg-amber-50 border border-amber-200 flex items-center gap-2 text-xs text-amber-600 dark:text-amber-300">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>
             {peer.displayName} has set their status to{' '}
@@ -862,7 +887,7 @@ export const MainChat: React.FC<MainChatProps> = ({
       )}
 
       {/* Message Feed */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3">
+      <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center dark:text-slate-500 text-slate-400">
             <div className="w-12 h-12 rounded-2xl dark:bg-white/5 bg-slate-100 border dark:border-white/10 border-slate-200 flex items-center justify-center mb-3">
@@ -1266,6 +1291,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                     {/* Anchored Full Reactions Drawer for this message */}
                     {reactingMessageId === msg.id && (
                       <EmojiPickerDrawer
+                        variant="popover"
                         isOpen={true}
                         onClose={() => setReactingMessageId(null)}
                         onSelectEmoji={(emoji) => {
@@ -1361,7 +1387,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
       {/* Editing Message Banner */}
       {editingMessage && (
-        <div className="px-4 py-2.5 dark:bg-[#18181b] bg-slate-100 border-t dark:border-indigo-500/30 border-indigo-200 flex items-center gap-2 text-xs">
+        <div className="relative z-10 px-4 py-2.5 dark:bg-[#18181b] bg-slate-100 border-t dark:border-indigo-500/30 border-indigo-200 flex items-center gap-2 text-xs">
           <Edit2 className="w-4 h-4 text-indigo-500 shrink-0" />
           <input
             type="text"
@@ -1388,7 +1414,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
       {/* In-Chat Reply Quote Banner */}
       {replyingTo && (
-        <div className="mx-3 md:mx-4 mb-1.5 px-3 py-2 rounded-2xl dark:bg-[#18181b]/95 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-md backdrop-blur-xl flex items-center gap-2.5 text-xs animate-in slide-in-from-bottom-2 duration-150">
+        <div className="relative z-10 mx-3 md:mx-4 mb-1.5 px-3 py-2 rounded-2xl dark:bg-[#18181b]/95 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-md backdrop-blur-xl flex items-center gap-2.5 text-xs animate-in slide-in-from-bottom-2 duration-150">
           <div className="w-1 self-stretch rounded-full bg-indigo-500 shrink-0" />
           <div className="min-w-0 flex-1 py-0.5">
             <div className="flex items-center gap-1.5">
@@ -1414,7 +1440,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
       {/* Error Message */}
       {errorMessage && (
-        <div className="mx-4 mb-2 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs flex items-center justify-between">
+        <div className="relative z-10 mx-4 mb-2 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
             <span>{errorMessage}</span>
@@ -1427,7 +1453,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
       {/* Active Cloud Upload Progress Card */}
       {activeUpload && (
-        <div className="mx-4 mb-3 p-3 rounded-xl dark:bg-[#18181b] bg-white border dark:border-indigo-500/30 border-indigo-200 shadow-lg flex items-center gap-3">
+        <div className="relative z-10 mx-4 mb-3 p-3 rounded-xl dark:bg-[#18181b] bg-white border dark:border-indigo-500/30 border-indigo-200 shadow-lg flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-indigo-600/20 text-indigo-500 flex items-center justify-center shrink-0">
             <FileText className="w-4 h-4" />
           </div>
@@ -1463,7 +1489,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
       {/* Voice Recording Control Bar */}
       {isRecordingVoice ? (
-        <div className="p-3 border-t dark:border-white/10 border-slate-200 dark:bg-[#121215] bg-white flex items-center justify-between gap-3">
+        <div className="relative z-20 p-3 border-t dark:border-white/10 border-slate-200 dark:bg-[#121215] bg-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-rose-500 text-xs font-semibold animate-pulse">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
             <span>Recording voice note... ({recordingSeconds}s)</span>
@@ -1487,50 +1513,51 @@ export const MainChat: React.FC<MainChatProps> = ({
           </div>
         </div>
       ) : (
-        /* Floating Suspended Composer Dock (Stitch Design Specification) */
-        <div className="p-3 md:p-4 bg-gradient-to-t dark:from-[#09090b] dark:via-[#09090b]/90 from-[#fbfbfa] via-[#fbfbfa]/95 to-transparent pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
-          {/* Game Launcher Tray Drawer */}
-          <GameLauncherTray
-            isOpen={isGameTrayOpen}
-            onClose={() => setIsGameTrayOpen(false)}
-            onSelectGame={handleSelectGame}
-            isCreating={isCreatingGame}
-            isSelfVault={isSelfVault}
-            botUnlocks={offlineStore.getBotUnlocks(currentUser?.id || '', currentUser?.botUnlocks)}
-          />
+        /* Bottom Composer Region (Floating Dock + Docked Emoji Drawer) */
+        <div className="relative z-20 shrink-0">
+          {/* Floating Suspended Composer Dock (Stitch Design Specification) */}
+          <div
+            className={`p-3 md:p-4 ${
+              activeWallpaper
+                ? 'bg-transparent'
+                : 'bg-gradient-to-t dark:from-[#09090b] dark:via-[#09090b]/90 from-[#fbfbfa] via-[#fbfbfa]/95 to-transparent'
+            } ${
+              isEmojiPickerOpen
+                ? 'pb-2 md:pb-2.5'
+                : 'pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]'
+            }`}
+          >
+            {/* Game Launcher Tray Drawer */}
+            <GameLauncherTray
+              isOpen={isGameTrayOpen}
+              onClose={() => setIsGameTrayOpen(false)}
+              onSelectGame={handleSelectGame}
+              isCreating={isCreatingGame}
+              isSelfVault={isSelfVault}
+              botUnlocks={offlineStore.getBotUnlocks(currentUser?.id || '', currentUser?.botUnlocks)}
+            />
 
-          <div className="chatso-input-dock p-2 md:p-2.5 rounded-2xl dark:bg-[#121215]/90 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-xl backdrop-blur-xl">
-            <form onSubmit={handleSend} className="flex items-center gap-2 max-w-4xl mx-auto">
-              <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
+            <div className="chatso-input-dock p-2 md:p-2.5 rounded-2xl dark:bg-[#121215]/90 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-xl backdrop-blur-xl">
+              <form onSubmit={handleSend} className="flex items-center gap-2 max-w-4xl mx-auto">
+                <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
 
-              {/* Telegram/WhatsApp Style Input Dock: [ 😊 | 🎮 | Message... | 🔕 | 📎 ] */}
-              <div className="flex-1 flex items-center bg-slate-100/90 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-2xl px-2.5 py-1.5 focus-within:ring-1 focus-within:ring-indigo-500 transition-all shadow-xs min-w-0">
-                {/* Emoji Picker Button */}
-                <div className="relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsEmojiPickerOpen(!isEmojiPickerOpen)}
-                    title="Emoji & Reactions Picker"
-                    className={`p-1.5 rounded-xl transition-colors ${
-                      isEmojiPickerOpen
-                        ? 'text-amber-500 bg-amber-500/15'
-                        : 'text-slate-400 hover:text-amber-500 dark:hover:text-amber-400'
-                    }`}
-                  >
-                    <Smile className="w-5 h-5" />
-                  </button>
-
-                  <EmojiPickerDrawer
-                    isOpen={isEmojiPickerOpen}
-                    onClose={() => setIsEmojiPickerOpen(false)}
-                    onSelectEmoji={(emoji) => {
-                      setInputText((prev) => prev + emoji);
-                      setIsEmojiPickerOpen(false);
-                    }}
-                    onSelectSticker={handleSendSticker}
-                    title="Insert Emoji"
-                  />
-                </div>
+                {/* Telegram/WhatsApp Style Input Dock: [ 😊 | 🎮 | Message... | 🔕 | 📎 ] */}
+                <div className="flex-1 flex items-center bg-slate-100/90 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-2xl px-2.5 py-1.5 focus-within:ring-1 focus-within:ring-indigo-500 transition-all shadow-xs min-w-0">
+                  {/* Emoji Picker Button */}
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsEmojiPickerOpen(!isEmojiPickerOpen)}
+                      title="Emoji & Reactions Picker"
+                      className={`p-1.5 rounded-xl transition-colors ${
+                        isEmojiPickerOpen
+                          ? 'text-amber-500 bg-amber-500/15'
+                          : 'text-slate-400 hover:text-amber-500 dark:hover:text-amber-400'
+                      }`}
+                    >
+                      <Smile className="w-5 h-5" />
+                    </button>
+                  </div>
 
                 {/* GamePigeon Arcade Launcher Button */}
                 <button
@@ -1699,6 +1726,36 @@ export const MainChat: React.FC<MainChatProps> = ({
             </form>
           </div>
         </div>
+
+        {/* WhatsApp-Style Docked Emoji & Sticker Drawer */}
+        <EmojiPickerDrawer
+          variant="docked"
+          isOpen={isEmojiPickerOpen}
+          onClose={() => setIsEmojiPickerOpen(false)}
+          onSelectEmoji={(emoji) => setInputText((prev) => prev + emoji)}
+          onSelectSticker={(sticker) => {
+            handleSendSticker(sticker);
+            setIsEmojiPickerOpen(false);
+          }}
+          onBackspace={() =>
+            setInputText((prev) => {
+              if (!prev) return '';
+              if (typeof Intl !== 'undefined' && (Intl as any).Segmenter) {
+                const segs = Array.from(
+                  new (Intl as any).Segmenter(undefined, { granularity: 'grapheme' }).segment(prev),
+                  (s: any) => s.segment
+                );
+                segs.pop();
+                return segs.join('');
+              }
+              const arr = Array.from(prev);
+              arr.pop();
+              return arr.join('');
+            })
+          }
+          title="Insert Emoji"
+        />
+        </div>
       )}
 
       {/* Context Drawer Panel */}
@@ -1793,6 +1850,14 @@ export const MainChat: React.FC<MainChatProps> = ({
             ? () => void handleDeleteMessage(actionSheetMsg.id)
             : undefined
         }
+      />
+
+      {/* Wallpaper Settings Modal */}
+      <WallpaperModal
+        isOpen={isWallpaperModalOpen}
+        onClose={() => setIsWallpaperModalOpen(false)}
+        chatKey={peer.id}
+        chatName={peer.displayName || peer.username}
       />
 
       {/* Image Zoom Modal */}

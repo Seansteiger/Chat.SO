@@ -42,6 +42,7 @@ const hasSameUserProfile = (a: UserProfile | null, b: UserProfile | null): boole
     a.sendReadReceipts === b.sendReadReceipts &&
     a.sendTypingIndicators === b.sendTypingIndicators &&
     a.allowCalls === b.allowCalls &&
+    (a.wallpaperSettings ?? null) === (b.wallpaperSettings ?? null) &&
     JSON.stringify(a.botUnlocks || {}) === JSON.stringify(b.botUnlocks || {})
   );
 };

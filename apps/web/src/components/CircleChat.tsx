@@ -25,6 +25,7 @@ import {
   Smile,
   Plus,
   Gamepad2,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { MarkdownText, isEmojiOnlyMessage } from './MarkdownText.js';
 import { VoiceNotePlayer } from './VoiceNotePlayer.js';
@@ -36,6 +37,9 @@ import { EmojiPickerDrawer } from './EmojiPickerDrawer.js';
 import { TelegramStickerMessage } from './TelegramStickerMessage.js';
 import { isStickerMessage, STICKER_MIME, StickerItem } from '../constants/stickerPacks.js';
 import { useEmojiSet } from '../hooks/useEmojiSet.js';
+import { useWallpaper } from '../hooks/useWallpaper.js';
+import { ChatWallpaperLayer } from './ChatWallpaperLayer.js';
+import { WallpaperModal } from './WallpaperModal.js';
 import { GameLauncherTray } from './GameLauncherTray.js';
 import { GameMessageCard } from './GameMessageCard.js';
 import { GameModal } from './GameModal.js';
@@ -66,6 +70,12 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
   const [reactingMessageId, setReactingMessageId] = useState<string | null>(null);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
   const attachMenuRef = useRef<HTMLDivElement>(null);
+
+  // Chat wallpaper
+  const [isWallpaperModalOpen, setIsWallpaperModalOpen] = useState(false);
+  const { getChatWallpaper, hasChatOverride } = useWallpaper();
+  const chatKey = 'circle:' + circleId;
+  const activeWallpaper = getChatWallpaper(chatKey);
 
   // iMessage GamePigeon Mini-Games
   const [isGameTrayOpen, setIsGameTrayOpen] = useState(false);
@@ -294,6 +304,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
     setInputText('');
     setReplyingTo(null);
+    setIsEmojiPickerOpen(false);
 
     try {
       await (convex as any).mutation(convexApi.circles.sendCircleMessage, {
@@ -586,8 +597,10 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
   return (
     <div className="chatso-main-chat flex-1 h-full flex flex-col dark:bg-[#09090b] bg-[#fbfbfa] relative overflow-hidden transition-colors duration-200">
+      <ChatWallpaperLayer wallpaper={activeWallpaper} />
+
       {/* Top Bar */}
-      <div className="chatso-header h-16 px-4 md:px-6 border-b dark:border-white/[0.08] border-slate-200/80 flex items-center justify-between dark:bg-[#121215]/80 bg-white/90 backdrop-blur-md shrink-0 z-10 transition-colors">
+      <div className="chatso-header relative z-10 h-16 px-4 md:px-6 border-b dark:border-white/[0.08] border-slate-200/80 flex items-center justify-between dark:bg-[#121215]/80 bg-white/90 backdrop-blur-md shrink-0 transition-colors">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -643,6 +656,18 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
           <button
             type="button"
+            onClick={() => setIsWallpaperModalOpen(true)}
+            title="Chat Wallpaper"
+            className="relative p-2 rounded-xl dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900 border transition-colors"
+          >
+            <ImageIcon className="w-4 h-4" />
+            {hasChatOverride(chatKey) && (
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-indigo-500" />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsMembersModalOpen(true)}
             title="Circle Members & Invite"
             className="p-2.5 rounded-xl dark:hover:bg-white/5 dark:border-white/10 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 transition-all text-xs flex items-center gap-1.5"
@@ -665,7 +690,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
       {/* In-Chat Search Bar */}
       {isSearchOpen && (
-        <div className="px-4 py-2.5 dark:bg-[#121215] bg-slate-50 border-b dark:border-white/10 border-slate-200 flex items-center justify-between gap-3 text-xs animate-in slide-in-from-top-2">
+        <div className="relative z-10 px-4 py-2.5 dark:bg-[#121215] bg-slate-50 border-b dark:border-white/10 border-slate-200 flex items-center justify-between gap-3 text-xs animate-in slide-in-from-top-2">
           <div className="flex items-center gap-2 flex-1">
             <Search className="w-4 h-4 dark:text-slate-400 text-slate-500 shrink-0" />
             <input
@@ -717,7 +742,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
       )}
 
       {/* Circle Pinned Topic Banner */}
-      <div className="px-4 py-2 dark:bg-purple-950/20 bg-purple-50/70 border-b dark:border-purple-500/20 border-purple-200/80 flex items-center justify-between gap-3 text-xs">
+      <div className="relative z-10 px-4 py-2 dark:bg-purple-950/20 bg-purple-50/70 border-b dark:border-purple-500/20 border-purple-200/80 flex items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Pin className="w-3.5 h-3.5 text-purple-500 shrink-0" />
           {isEditingTopic ? (
@@ -764,7 +789,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
       {/* Error notification banner */}
       {errorMessage && (
-        <div className="mx-4 mt-2 p-2.5 rounded-xl dark:bg-rose-500/10 bg-rose-50 border dark:border-rose-500/30 border-rose-200 text-rose-600 dark:text-rose-300 text-xs flex items-center justify-between">
+        <div className="relative z-10 mx-4 mt-2 p-2.5 rounded-xl dark:bg-rose-500/10 bg-rose-50 border dark:border-rose-500/30 border-rose-200 text-rose-600 dark:text-rose-300 text-xs flex items-center justify-between">
           <span>{errorMessage}</span>
           <button type="button" onClick={() => setErrorMessage(null)} className="dark:text-slate-400 text-slate-500 dark:hover:text-white hover:text-slate-900">
             <X className="w-3.5 h-3.5" />
@@ -773,7 +798,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
       )}
 
       {/* Messages Feed */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3">
+      <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-slate-500">
             <div className="w-12 h-12 rounded-2xl dark:bg-purple-600/10 bg-purple-50 border dark:border-purple-500/20 border-purple-200 flex items-center justify-center mb-3 text-purple-500">
@@ -1060,6 +1085,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                     {/* Anchored Full Reactions Drawer for this circle message */}
                     {reactingMessageId === msg._id && (
                       <EmojiPickerDrawer
+                        variant="popover"
                         isOpen={true}
                         onClose={() => setReactingMessageId(null)}
                         onSelectEmoji={(emoji) => {
@@ -1126,7 +1152,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
       {/* Reply Banner */}
       {replyingTo && (
-        <div className="mx-3 md:mx-4 mb-1.5 px-3 py-2 rounded-2xl dark:bg-[#18181b]/95 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-md backdrop-blur-xl flex items-center gap-2.5 text-xs animate-in slide-in-from-bottom-2 duration-150">
+        <div className="relative z-10 mx-3 md:mx-4 mb-1.5 px-3 py-2 rounded-2xl dark:bg-[#18181b]/95 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-md backdrop-blur-xl flex items-center gap-2.5 text-xs animate-in slide-in-from-bottom-2 duration-150">
           <div className="w-1 self-stretch rounded-full bg-indigo-500 shrink-0" />
           <div className="min-w-0 flex-1 py-0.5">
             <div className="flex items-center gap-1.5">
@@ -1152,7 +1178,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
 
       {/* Voice Recording Bar */}
       {isRecordingVoice ? (
-        <div className="p-3 border-t dark:border-white/[0.08] border-slate-200/80 dark:bg-[#121215] bg-white flex items-center justify-between gap-3">
+        <div className="relative z-20 p-3 border-t dark:border-white/[0.08] border-slate-200/80 dark:bg-[#121215] bg-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-rose-500 text-xs font-semibold animate-pulse">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
             <span>Recording voice note... ({recordingSeconds}s)</span>
@@ -1176,47 +1202,55 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
           </div>
         </div>
       ) : (
-        /* Input Bar (Suspended Stitch Dock) */
-        <div className="p-3 md:p-4 border-t dark:border-white/[0.08] border-slate-200/80 dark:bg-[#121215]/85 bg-white/90 backdrop-blur-md pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
-          {/* Game Launcher Tray Drawer */}
-          <GameLauncherTray
-            isOpen={isGameTrayOpen}
-            onClose={() => setIsGameTrayOpen(false)}
-            onSelectGame={handleSelectGame}
-            isCreating={isCreatingGame}
-          />
+        /* Bottom Composer Region (Input Bar + Docked Emoji Drawer) */
+        <div className="relative z-20 shrink-0">
+          {/* Input Bar (Suspended Stitch Dock) */}
+          <div
+            className={`p-3 md:p-4 ${
+              activeWallpaper
+                ? 'bg-transparent'
+                : 'border-t dark:border-white/[0.08] border-slate-200/80 dark:bg-[#121215]/85 bg-white/90 backdrop-blur-md'
+            } ${
+              isEmojiPickerOpen
+                ? 'pb-2 md:pb-2.5'
+                : 'pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]'
+            }`}
+          >
+            {/* Game Launcher Tray Drawer */}
+            <GameLauncherTray
+              isOpen={isGameTrayOpen}
+              onClose={() => setIsGameTrayOpen(false)}
+              onSelectGame={handleSelectGame}
+              isCreating={isCreatingGame}
+            />
 
-          <form onSubmit={handleSendMessage} className="flex items-center gap-2 max-w-4xl mx-auto">
-              <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
+            <div
+              className={
+                activeWallpaper
+                  ? 'chatso-input-dock p-2 md:p-2.5 rounded-2xl dark:bg-[#121215]/90 bg-white/95 border dark:border-white/10 border-slate-200/90 shadow-xl backdrop-blur-xl'
+                  : 'chatso-input-dock'
+              }
+            >
+              <form onSubmit={handleSendMessage} className="flex items-center gap-2 max-w-4xl mx-auto">
+                <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
 
-              {/* Telegram/WhatsApp Style Input Dock: [ 😊 | 🎮 | Message... | 🔕 | 📎 ] */}
-              <div className="flex-1 flex items-center bg-slate-100/90 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-2xl px-2.5 py-1.5 focus-within:ring-1 focus-within:ring-purple-500 transition-all shadow-xs min-w-0">
-                {/* Emoji Picker Button */}
-                <div className="relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsEmojiPickerOpen(!isEmojiPickerOpen)}
-                    title="Emoji & Reactions Picker"
-                    className={`p-1.5 rounded-xl transition-colors ${
-                      isEmojiPickerOpen
-                        ? 'text-amber-500 bg-amber-500/15'
-                        : 'text-slate-400 hover:text-amber-500 dark:hover:text-amber-400'
-                    }`}
-                  >
-                    <Smile className="w-5 h-5" />
-                  </button>
-
-                  <EmojiPickerDrawer
-                    isOpen={isEmojiPickerOpen}
-                    onClose={() => setIsEmojiPickerOpen(false)}
-                    onSelectEmoji={(emoji) => {
-                      setInputText((prev) => prev + emoji);
-                      setIsEmojiPickerOpen(false);
-                    }}
-                    onSelectSticker={handleSendSticker}
-                    title="Insert Emoji"
-                  />
-                </div>
+                {/* Telegram/WhatsApp Style Input Dock: [ 😊 | 🎮 | Message... | 🔕 | 📎 ] */}
+                <div className="flex-1 flex items-center bg-slate-100/90 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-2xl px-2.5 py-1.5 focus-within:ring-1 focus-within:ring-purple-500 transition-all shadow-xs min-w-0">
+                  {/* Emoji Picker Button */}
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsEmojiPickerOpen(!isEmojiPickerOpen)}
+                      title="Emoji & Reactions Picker"
+                      className={`p-1.5 rounded-xl transition-colors ${
+                        isEmojiPickerOpen
+                          ? 'text-amber-500 bg-amber-500/15'
+                          : 'text-slate-400 hover:text-amber-500 dark:hover:text-amber-400'
+                      }`}
+                    >
+                      <Smile className="w-5 h-5" />
+                    </button>
+                  </div>
 
                 {/* GamePigeon Arcade Launcher Button */}
                 <button
@@ -1375,6 +1409,37 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
               </button>
             )}
           </form>
+            </div>
+          </div>
+
+          {/* WhatsApp-Style Docked Emoji & Sticker Drawer */}
+          <EmojiPickerDrawer
+            variant="docked"
+            isOpen={isEmojiPickerOpen}
+            onClose={() => setIsEmojiPickerOpen(false)}
+            onSelectEmoji={(emoji) => setInputText((prev) => prev + emoji)}
+            onSelectSticker={(sticker) => {
+              handleSendSticker(sticker);
+              setIsEmojiPickerOpen(false);
+            }}
+            onBackspace={() =>
+              setInputText((prev) => {
+                if (!prev) return '';
+                if (typeof Intl !== 'undefined' && (Intl as any).Segmenter) {
+                  const segs = Array.from(
+                    new (Intl as any).Segmenter(undefined, { granularity: 'grapheme' }).segment(prev),
+                    (s: any) => s.segment
+                  );
+                  segs.pop();
+                  return segs.join('');
+                }
+                const arr = Array.from(prev);
+                arr.pop();
+                return arr.join('');
+              })
+            }
+            title="Insert Emoji"
+          />
         </div>
       )}
 
@@ -1450,6 +1515,14 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
             ? () => void handleDeleteMessage(actionSheetMsg._id)
             : undefined
         }
+      />
+
+      {/* Wallpaper Settings Modal */}
+      <WallpaperModal
+        isOpen={isWallpaperModalOpen}
+        onClose={() => setIsWallpaperModalOpen(false)}
+        chatKey={chatKey}
+        chatName={circle?.name || 'Circle'}
       />
 
       {/* Image Lightbox Modal */}
