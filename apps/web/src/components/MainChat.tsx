@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { UserProfile, MessageDto, MAX_FILE_SIZE_BYTES } from '@chatso/shared';
 import { useAuth } from '../hooks/useAuth.js';
 import { StatusTicks } from './StatusTicks.js';
@@ -31,13 +31,14 @@ import {
   BellOff,
   Bell,
   BarChart3,
-  PanelRight,
   ShieldAlert,
   ShieldCheck,
   Smile,
   Plus,
   Gamepad2,
   Image as ImageIcon,
+  MoreVertical,
+  User,
 } from 'lucide-react';
 import { MarkdownText, isEmojiOnlyMessage } from './MarkdownText.js';
 import { VoiceNotePlayer } from './VoiceNotePlayer.js';
@@ -111,8 +112,11 @@ export const MainChat: React.FC<MainChatProps> = ({
   const [searchKeyword, setSearchKeyword] = useState('');
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
 
-  // Context drawer
+  // Context drawer & header options menu
   const [isContextDrawerOpen, setIsContextDrawerOpen] = useState(false);
+  const [contextDrawerTab, setContextDrawerTab] = useState<'media' | 'files' | 'voice' | 'links' | 'pinned'>('media');
+  const [isOptionsMenuOpen, setIsOptionsMenuOpen] = useState(false);
+  const optionsMenuRef = useRef<HTMLDivElement>(null);
 
   // Poll modal
   const [isPollModalOpen, setIsPollModalOpen] = useState(false);
@@ -186,6 +190,27 @@ export const MainChat: React.FC<MainChatProps> = ({
     }
   };
 
+  // Close options menu on outside click or Escape
+  useEffect(() => {
+    if (!isOptionsMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (optionsMenuRef.current && !optionsMenuRef.current.contains(e.target as Node)) {
+        setIsOptionsMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOptionsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOptionsMenuOpen]);
+
   // Close attach menu on outside click
   useEffect(() => {
     if (!isAttachMenuOpen) return;
@@ -221,6 +246,10 @@ export const MainChat: React.FC<MainChatProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [previewImageModal, setPreviewImageModal] = useState<string | null>(null);
 
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const hasInitialPositionedRef = useRef(false);
+  const prevLastMsgIdRef = useRef<string | null>(null);
+  const prevChatKeyRef = useRef<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -271,10 +300,54 @@ export const MainChat: React.FC<MainChatProps> = ({
     return msg.content || 'Message';
   };
 
-  // Auto-scroll on new message
+  // Instant bottom-anchored chat opening & smart auto-scroll on new messages
+  useLayoutEffect(() => {
+    if (prevChatKeyRef.current !== peer.id) {
+      prevChatKeyRef.current = peer.id;
+      hasInitialPositionedRef.current = false;
+      prevLastMsgIdRef.current = null;
+      setIsOptionsMenuOpen(false);
+    }
+
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+    const lastMsgId = lastMsg ? (lastMsg.id || lastMsg.clientMessageId || null) : null;
+
+    if (messages.length > 0 && !hasInitialPositionedRef.current) {
+      container.scrollTop = container.scrollHeight;
+      requestAnimationFrame(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
+      });
+      hasInitialPositionedRef.current = true;
+      prevLastMsgIdRef.current = lastMsgId;
+      return;
+    }
+
+    if (hasInitialPositionedRef.current && lastMsg && lastMsgId !== prevLastMsgIdRef.current) {
+      prevLastMsgIdRef.current = lastMsgId;
+      const distanceFromBottom =
+        container.scrollHeight - container.scrollTop - container.clientHeight;
+      if (lastMsg.senderId === currentUser?.id || distanceFromBottom < 220) {
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      }
+    }
+  }, [peer.id, messages, currentUser?.id]);
+
+  // Auto-scroll on typing indicator or active upload only if already near bottom
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isPeerTyping, activeUpload]);
+    const container = scrollContainerRef.current;
+    if (!container || !hasInitialPositionedRef.current) return;
+    if (!isPeerTyping && !activeUpload) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (distanceFromBottom < 220) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    }
+  }, [isPeerTyping, activeUpload]);
 
   // Handle typing debounce
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -603,7 +676,7 @@ export const MainChat: React.FC<MainChatProps> = ({
       <ChatWallpaperLayer wallpaper={activeWallpaper} />
 
       {/* Top Bar (Stitch Precision Header) */}
-      <div className="chatso-header relative z-10 h-16 px-3.5 md:px-6 border-b dark:border-white/[0.08] border-slate-200 flex items-center justify-between dark:bg-[#121215]/80 bg-white/90 backdrop-blur-md shrink-0 transition-colors">
+      <div className="chatso-header relative z-30 h-16 px-3.5 md:px-6 border-b dark:border-white/[0.08] border-slate-200 flex items-center justify-between dark:bg-[#121215]/80 bg-white/90 backdrop-blur-md shrink-0 transition-colors">
         <div className="flex items-center gap-2 md:gap-3 min-w-0">
           {onBack && (
             <button
@@ -616,114 +689,85 @@ export const MainChat: React.FC<MainChatProps> = ({
             </button>
           )}
 
-          <div className="relative shrink-0">
-            {isSelfVault ? (
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 flex items-center justify-center font-bold text-white text-sm shadow-md">
-                <Bookmark className="w-5 h-5 fill-current" />
-              </div>
-            ) : peer.avatarUrl ? (
-              <img
-                src={peer.avatarUrl}
-                alt={peer.displayName}
-                className="w-10 h-10 rounded-xl object-cover ring-1 dark:ring-white/10 ring-slate-200"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white text-sm shadow-md">
-                {peer.displayName.charAt(0).toUpperCase()}
-              </div>
-            )}
-            {!isSelfVault && (
-              <span
-                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 dark:border-[#121215] border-white ${
-                  peer.status === 'ONLINE'
-                    ? 'bg-emerald-500 presence-pulse'
-                    : peer.status === 'LOW_BATTERY'
-                    ? 'bg-amber-400'
-                    : peer.status === 'DEEP_FOCUS'
-                    ? 'bg-purple-500'
-                    : peer.status === 'BUSY'
-                    ? 'bg-rose-500'
-                    : 'bg-slate-400'
-                }`}
-              />
-            )}
-          </div>
-
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold dark:text-white text-slate-900 truncate">
-              {isSelfVault ? 'My Space (Personal Vault)' : peer.displayName}
-            </h2>
-            <div className="flex items-center gap-1.5 text-[11px] dark:text-slate-400 text-slate-500 truncate">
+          <button
+            type="button"
+            onClick={() => {
+              setContextDrawerTab('media');
+              setIsContextDrawerOpen(true);
+            }}
+            title="View contact info & shared media"
+            className="flex items-center gap-3 min-w-0 text-left rounded-xl py-1 px-1.5 -ml-1.5 hover:bg-slate-100/80 dark:hover:bg-white/5 active:scale-[0.99] transition-all cursor-pointer"
+          >
+            <div className="relative shrink-0">
               {isSelfVault ? (
-                <span>Notes, ideas & cross-device file transfer</span>
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 flex items-center justify-center font-bold text-white text-sm shadow-md">
+                  <Bookmark className="w-5 h-5 fill-current" />
+                </div>
+              ) : peer.avatarUrl ? (
+                <img
+                  src={peer.avatarUrl}
+                  alt={peer.displayName}
+                  className="w-10 h-10 rounded-xl object-cover ring-1 dark:ring-white/10 ring-slate-200"
+                />
               ) : (
-                <>
-                  <span>@{peer.username}</span>
-                  <span>·</span>
-                  <span
-                    className={`font-medium ${
-                      peer.status === 'LOW_BATTERY'
-                        ? 'text-amber-500'
-                        : peer.status === 'DEEP_FOCUS'
-                        ? 'text-purple-500'
-                        : peer.status === 'ONLINE'
-                        ? 'text-emerald-500'
-                        : 'dark:text-slate-400 text-slate-500'
-                    }`}
-                  >
-                    {peer.status === 'LOW_BATTERY'
-                      ? 'Low Battery (Async Only)'
+                <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white text-sm shadow-md">
+                  {peer.displayName.charAt(0).toUpperCase()}
+                </div>
+              )}
+              {!isSelfVault && (
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 dark:border-[#121215] border-white ${
+                    peer.status === 'ONLINE'
+                      ? 'bg-emerald-500 presence-pulse'
+                      : peer.status === 'LOW_BATTERY'
+                      ? 'bg-amber-400'
                       : peer.status === 'DEEP_FOCUS'
-                      ? 'Deep Focus (Quiet Hours)'
-                      : peer.status.toLowerCase()}
-                  </span>
-                </>
+                      ? 'bg-purple-500'
+                      : peer.status === 'BUSY'
+                      ? 'bg-rose-500'
+                      : 'bg-slate-400'
+                  }`}
+                />
               )}
             </div>
-          </div>
+
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold dark:text-white text-slate-900 truncate">
+                {isSelfVault ? 'My Space (Personal Vault)' : peer.displayName}
+              </h2>
+              <div className="flex items-center gap-1.5 text-[11px] dark:text-slate-400 text-slate-500 truncate">
+                {isSelfVault ? (
+                  <span>Notes, ideas & cross-device file transfer</span>
+                ) : (
+                  <>
+                    <span>@{peer.username}</span>
+                    <span>·</span>
+                    <span
+                      className={`font-medium ${
+                        peer.status === 'LOW_BATTERY'
+                          ? 'text-amber-500'
+                          : peer.status === 'DEEP_FOCUS'
+                          ? 'text-purple-500'
+                          : peer.status === 'ONLINE'
+                          ? 'text-emerald-500'
+                          : 'dark:text-slate-400 text-slate-500'
+                      }`}
+                    >
+                      {peer.status === 'LOW_BATTERY'
+                        ? 'Low Battery (Async Only)'
+                        : peer.status === 'DEEP_FOCUS'
+                        ? 'Deep Focus (Quiet Hours)'
+                        : peer.status.toLowerCase()}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </button>
         </div>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-1.5 md:gap-2">
-          {/* Search within chat toggle */}
-          <button
-            type="button"
-            onClick={() => setIsSearchOpen(!isSearchOpen)}
-            title="Search messages in chat"
-            className={`p-2 rounded-xl border transition-colors ${
-              isSearchOpen
-                ? 'dark:bg-indigo-600/20 dark:border-indigo-500/40 dark:text-indigo-400 bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
-                : 'dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <Search className="w-4 h-4" />
-          </button>
-
-          {/* Chat Wallpaper button */}
-          <button
-            type="button"
-            onClick={() => setIsWallpaperModalOpen(true)}
-            title="Chat Wallpaper"
-            className="relative p-2 rounded-xl dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900 border transition-colors"
-          >
-            <ImageIcon className="w-4 h-4" />
-            {hasChatOverride(peer.id) && (
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-indigo-500" />
-            )}
-          </button>
-
-          {/* Context Drawer Toggle */}
-          {conversationId && (
-            <button
-              type="button"
-              onClick={() => setIsContextDrawerOpen(true)}
-              title="Media, Files, Links & Context"
-              className="p-2 rounded-xl dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900 border transition-colors"
-            >
-              <PanelRight className="w-4 h-4" />
-            </button>
-          )}
-
+        {/* Action Controls (Voice Call, Video Call, Options Menu) */}
+        <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
           {/* WebRTC Calling Buttons */}
           {!isSelfVault && (
             <>
@@ -760,6 +804,110 @@ export const MainChat: React.FC<MainChatProps> = ({
               </button>
             </>
           )}
+
+          {/* Options (⋮) Dropdown Menu */}
+          <div ref={optionsMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsOptionsMenuOpen((prev) => !prev)}
+              aria-label="Chat options"
+              aria-expanded={isOptionsMenuOpen}
+              title="Chat options"
+              className={`p-2 rounded-xl border transition-colors ${
+                isOptionsMenuOpen
+                  ? 'dark:bg-white/10 dark:border-white/15 dark:text-white bg-slate-100 border-slate-300 text-slate-900'
+                  : 'dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+
+            {isOptionsMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl dark:bg-[#121218]/95 bg-white/95 backdrop-blur-2xl border dark:border-white/15 border-slate-200 shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOptionsMenuOpen(false);
+                    setContextDrawerTab('media');
+                    setIsContextDrawerOpen(true);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+                >
+                  <User className="w-4 h-4 text-indigo-500 shrink-0" />
+                  <span className="flex-1 truncate">Contact Info & Media</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOptionsMenuOpen(false);
+                    setIsSearchOpen(true);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+                >
+                  <Search className="w-4 h-4 dark:text-slate-400 text-slate-500 shrink-0" />
+                  <span className="flex-1 truncate">Search in Chat</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOptionsMenuOpen(false);
+                    setIsWallpaperModalOpen(true);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+                >
+                  <ImageIcon className="w-4 h-4 text-purple-500 shrink-0" />
+                  <span className="flex-1 truncate">Chat Wallpaper</span>
+                  {hasChatOverride(peer.id) && (
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                      Custom
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOptionsMenuOpen(false);
+                    setContextDrawerTab('pinned');
+                    setIsContextDrawerOpen(true);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+                >
+                  <Pin className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span className="flex-1 truncate">Pinned Messages</span>
+                </button>
+
+                <div className="my-1 border-t dark:border-white/10 border-slate-200" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSilent((prev) => !prev);
+                    setIsOptionsMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+                >
+                  {isSilent ? (
+                    <BellOff className="w-4 h-4 text-indigo-500 shrink-0" />
+                  ) : (
+                    <Bell className="w-4 h-4 dark:text-slate-400 text-slate-500 shrink-0" />
+                  )}
+                  <span className="flex-1 truncate">Silent Send Mode</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                      isSilent
+                        ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/25'
+                        : 'dark:bg-white/5 bg-slate-100 dark:text-slate-400 text-slate-500'
+                    }`}
+                  >
+                    {isSilent ? 'On' : 'Off'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -887,7 +1035,10 @@ export const MainChat: React.FC<MainChatProps> = ({
       )}
 
       {/* Message Feed */}
-      <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3">
+      <div
+        ref={scrollContainerRef}
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3"
+      >
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center dark:text-slate-500 text-slate-400">
             <div className="w-12 h-12 rounded-2xl dark:bg-white/5 bg-slate-100 border dark:border-white/10 border-slate-200 flex items-center justify-center mb-3">
@@ -1758,15 +1909,20 @@ export const MainChat: React.FC<MainChatProps> = ({
         </div>
       )}
 
-      {/* Context Drawer Panel */}
-      {conversationId && (
-        <ContextDrawer
-          conversationId={conversationId}
-          isOpen={isContextDrawerOpen}
-          onClose={() => setIsContextDrawerOpen(false)}
-          onJumpToMessage={jumpToMessage}
-        />
-      )}
+      {/* Context Drawer Panel (Contact Info & Shared Media) */}
+      <ContextDrawer
+        conversationId={conversationId}
+        peer={peer}
+        isSelfVault={isSelfVault}
+        isOpen={isContextDrawerOpen}
+        initialTab={contextDrawerTab}
+        onClose={() => setIsContextDrawerOpen(false)}
+        onJumpToMessage={jumpToMessage}
+        onStartCall={!isSelfVault ? onStartCall : undefined}
+        onOpenSearch={() => setIsSearchOpen(true)}
+        onOpenWallpaper={() => setIsWallpaperModalOpen(true)}
+        onPreviewImage={(url) => setPreviewImageModal(url)}
+      />
 
       {/* Create Poll Modal */}
       <CreatePollModal

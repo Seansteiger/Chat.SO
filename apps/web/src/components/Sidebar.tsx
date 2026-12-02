@@ -48,6 +48,7 @@ import { CreateCircleModal } from './CreateCircleModal.js';
 import { SavedMessagesModal } from './SavedMessagesModal.js';
 import { offlineStore } from '../services/offlineStore.js';
 import { isNetworkOnline } from '../services/offlineSync.js';
+import { isCircleUnread, markCircleRead, useCircleReadVersion } from '../services/circleReadState.js';
 
 interface SidebarProps {
   users: UserProfile[];
@@ -119,6 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { user: currentUser, updateProfile, logout } = useAuth();
   const { theme, setTheme, themesList, themeMeta, toggleTheme } = useTheme();
+  useCircleReadVersion();
   const [internalTab, setInternalTab] = useState<'chats' | 'circles' | 'requests' | 'calls' | 'settings'>('chats');
   
   const activeTab = controlledActiveTab !== undefined ? controlledActiveTab : internalTab;
@@ -428,6 +430,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const totalUnreadChats = Object.values(unreadMap).reduce((acc, curr) => acc + curr, 0);
+  const unreadCirclesCount = myCircles.filter(
+    (c) => c._id !== selectedCircleId && isCircleUnread(c, currentUser?.id)
+  ).length;
 
   // Filtered lists
   const filteredUsers = users.filter((u) => {
@@ -774,11 +779,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ) : (
             filteredCircles.map((circle) => {
               const isSelected = selectedCircleId === circle._id;
+              const hasUnread = !isSelected && isCircleUnread(circle, currentUser?.id);
+              const circleSubtitle = circle.pinnedTopic || circle.description;
               return (
                 <button
                   key={circle._id}
                   type="button"
                   onClick={() => {
+                    markCircleRead(circle._id, Date.now());
                     onSelectCircle?.(circle._id);
                     if (searchQuery) setSearchQuery('');
                   }}
@@ -792,17 +800,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <Users className="w-5 h-5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold dark:text-white text-slate-900 truncate">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span
+                        className={`text-xs truncate ${
+                          hasUnread
+                            ? 'font-bold dark:text-white text-slate-950'
+                            : 'font-semibold dark:text-white text-slate-900'
+                        }`}
+                      >
                         {circle.name}
                       </span>
-                      <span className="text-[10px] dark:text-purple-400 text-purple-600 font-medium">
-                        {circle.membersCount || 1} members
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {hasUnread && (
+                          <span
+                            className="w-2 h-2 rounded-full bg-purple-500 shadow-sm shadow-purple-500/50"
+                            aria-label="Unread circle messages"
+                          />
+                        )}
+                        <span className="text-[10px] dark:text-purple-400 text-purple-600 font-medium">
+                          {circle.memberCount || 1} members
+                        </span>
+                      </div>
                     </div>
-                    {circle.topic && (
+                    {circleSubtitle && (
                       <p className="text-[11px] dark:text-purple-300/80 text-purple-800/80 truncate mt-0.5">
-                        {circle.topic}
+                        {circleSubtitle}
                       </p>
                     )}
                   </div>
@@ -1507,9 +1529,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <div className="relative p-0.5">
               <Users className="w-5 h-5 transition-transform group-active:scale-90" />
-              {myCircles.length > 0 && (
+              {unreadCirclesCount > 0 && (
                 <span className="absolute -top-1 -right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-purple-600 text-white font-bold text-[9px] flex items-center justify-center ring-2 dark:ring-slate-950 ring-white">
-                  {myCircles.length}
+                  {unreadCirclesCount > 99 ? '99+' : unreadCirclesCount}
                 </span>
               )}
             </div>
@@ -1584,6 +1606,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         isOpen={isCreateCircleOpen}
         onClose={() => setIsCreateCircleOpen(false)}
         onCircleCreated={(c) => {
+          if (c?._id) {
+            markCircleRead(c._id, Date.now());
+          }
           onSelectCircle?.(c._id);
         }}
       />

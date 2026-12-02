@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { convex, api as convexApi } from '../convex.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { uploadFileDirectly, DirectUploadResult } from '../services/uploader.js';
@@ -20,12 +20,11 @@ import {
   Trash2,
   Reply,
   Search,
-  UserPlus,
-  Headphones,
   Smile,
   Plus,
   Gamepad2,
   Image as ImageIcon,
+  MoreVertical,
 } from 'lucide-react';
 import { MarkdownText, isEmojiOnlyMessage } from './MarkdownText.js';
 import { VoiceNotePlayer } from './VoiceNotePlayer.js';
@@ -47,6 +46,8 @@ import { GameType } from '@chatso/shared';
 import { api } from '../services/api.js';
 import { offlineStore } from '../services/offlineStore.js';
 import { isNetworkOnline } from '../services/offlineSync.js';
+import { messageMemoryCache } from '../services/messageMemoryCache.js';
+import { markCircleRead } from '../services/circleReadState.js';
 import { SwipeableMessage } from './SwipeableMessage.js';
 import { MessageActionSheet } from './MessageActionSheet.js';
 
@@ -66,6 +67,8 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
   const [copiedToast, setCopiedToast] = useState(false);
   const [isPollModalOpen, setIsPollModalOpen] = useState(false);
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
+  const [isOptionsMenuOpen, setIsOptionsMenuOpen] = useState(false);
+  const optionsMenuRef = useRef<HTMLDivElement>(null);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const [reactingMessageId, setReactingMessageId] = useState<string | null>(null);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
@@ -123,6 +126,27 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
     }
   };
 
+  // Close options menu on outside click or Escape
+  useEffect(() => {
+    if (!isOptionsMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (optionsMenuRef.current && !optionsMenuRef.current.contains(e.target as Node)) {
+        setIsOptionsMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOptionsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOptionsMenuOpen]);
+
   // Close attach menu on outside click
   useEffect(() => {
     if (!isAttachMenuOpen) return;
@@ -157,6 +181,10 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [previewImageModal, setPreviewImageModal] = useState<string | null>(null);
 
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const hasInitialPositionedRef = useRef(false);
+  const prevLastMsgIdRef = useRef<string | null>(null);
+  const prevChatKeyRef = useRef<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -214,19 +242,42 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
     }
 
     let cancelled = false;
-    setCircle(null);
-    setMessages([]);
+    const memCircle = messageMemoryCache.getCircleDetails(circleId);
+    const memMessages = messageMemoryCache.getCircleMessages(circleId);
+
+    if (memCircle) {
+      setCircle(memCircle);
+      setTopicInput(memCircle.pinnedTopic || '');
+    } else {
+      setCircle(null);
+    }
+
+    if (memMessages !== undefined) {
+      setMessages(memMessages);
+    } else {
+      setMessages([]);
+    }
+
+    markCircleRead(circleId, Date.now());
 
     void offlineStore.getCircleDetails(circleId).then((cachedCircle) => {
       if (!cancelled && cachedCircle) {
-        setCircle((prev: any) => prev || cachedCircle);
+        setCircle((prev: any) => {
+          if (prev) return prev;
+          messageMemoryCache.setCircleDetails(circleId, cachedCircle);
+          return cachedCircle;
+        });
         setTopicInput((prev) => prev || cachedCircle.pinnedTopic || '');
       }
     });
 
     void offlineStore.getMessages(`circle:${circleId}`).then((cachedMsgs) => {
       if (!cancelled && cachedMsgs.length > 0) {
-        setMessages((prev) => (prev.length > 0 ? prev : cachedMsgs));
+        setMessages((prev) => {
+          if (prev.length > 0) return prev;
+          messageMemoryCache.setCircleMessages(circleId, cachedMsgs);
+          return cachedMsgs;
+        });
       }
     });
 
@@ -234,6 +285,12 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
       cancelled = true;
     };
   }, [circleId]);
+
+  // Mark circle as read when new messages arrive while tab is visible
+  useEffect(() => {
+    if (!circleId || messages.length === 0 || document.hidden) return;
+    markCircleRead(circleId, Date.now());
+  }, [circleId, messages]);
 
   // Reactive subscription for circle details
   useEffect(() => {
@@ -251,6 +308,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         if (res) {
           setCircle(res);
           setTopicInput(res.pinnedTopic || '');
+          messageMemoryCache.setCircleDetails(circleId, res);
           void offlineStore.saveCircleDetails(circleId, res);
         }
       });
@@ -278,6 +336,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         const res = watch.localQueryResult();
         if (Array.isArray(res)) {
           setMessages(res);
+          messageMemoryCache.setCircleMessages(circleId, res);
           void offlineStore.saveMessages(`circle:${circleId}`, res);
         }
       });
@@ -290,9 +349,53 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
     };
   }, [circleId, currentUser?.id]);
 
+  // Instant bottom-anchored chat opening & smart auto-scroll on new messages
+  useLayoutEffect(() => {
+    if (prevChatKeyRef.current !== circleId) {
+      prevChatKeyRef.current = circleId;
+      hasInitialPositionedRef.current = false;
+      prevLastMsgIdRef.current = null;
+      setIsOptionsMenuOpen(false);
+    }
+
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+    const lastMsgId = lastMsg ? (lastMsg._id || lastMsg.id || lastMsg.clientMessageId || null) : null;
+
+    if (messages.length > 0 && !hasInitialPositionedRef.current) {
+      container.scrollTop = container.scrollHeight;
+      requestAnimationFrame(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
+      });
+      hasInitialPositionedRef.current = true;
+      prevLastMsgIdRef.current = lastMsgId;
+      return;
+    }
+
+    if (hasInitialPositionedRef.current && lastMsg && lastMsgId !== prevLastMsgIdRef.current) {
+      prevLastMsgIdRef.current = lastMsgId;
+      const distanceFromBottom =
+        container.scrollHeight - container.scrollTop - container.clientHeight;
+      if (lastMsg.senderId === currentUser?.id || distanceFromBottom < 220) {
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      }
+    }
+  }, [circleId, messages, currentUser?.id]);
+
+  // Auto-scroll on active upload only if already near bottom
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, activeUpload]);
+    const container = scrollContainerRef.current;
+    if (!container || !hasInitialPositionedRef.current || !activeUpload) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (distanceFromBottom < 220) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    }
+  }, [activeUpload]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -600,8 +703,8 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
       <ChatWallpaperLayer wallpaper={activeWallpaper} />
 
       {/* Top Bar */}
-      <div className="chatso-header relative z-10 h-16 px-4 md:px-6 border-b dark:border-white/[0.08] border-slate-200/80 flex items-center justify-between dark:bg-[#121215]/80 bg-white/90 backdrop-blur-md shrink-0 transition-colors">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="chatso-header relative z-30 h-16 px-4 md:px-6 border-b dark:border-white/[0.08] border-slate-200/80 flex items-center justify-between dark:bg-[#121215]/80 bg-white/90 backdrop-blur-md shrink-0 transition-colors">
+        <div className="flex items-center gap-2 md:gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
@@ -610,81 +713,104 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
             <ArrowLeft className="w-5 h-5" />
           </button>
 
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-violet-500 flex items-center justify-center font-bold text-white text-sm shrink-0 shadow-md ring-1 ring-white/10">
-            <Users className="w-5 h-5" />
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold dark:text-white text-slate-900 truncate">{circle?.name || 'Circle'}</h2>
-              <button
-                type="button"
-                onClick={() => setIsMembersModalOpen(true)}
-                title="View & manage members"
-                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full dark:bg-purple-500/20 dark:hover:bg-purple-500/30 dark:text-purple-300 dark:border-purple-500/30 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 shrink-0 transition-colors cursor-pointer"
-              >
-                {circle?.memberCount || 1} / {circle?.maxMembers || 25} members
-              </button>
-            </div>
-            <p className="text-[11px] dark:text-slate-400 text-slate-500 truncate">
-              {circle?.description || 'Intimate quiet circle'}
-            </p>
-          </div>
-        </div>
-
-        {/* Actions: Live Huddle Indicator, Search, Members & Decision Poll */}
-        <div className="flex items-center gap-1.5">
-          {/* Live Audio Huddle Pill */}
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full dark:bg-emerald-500/10 dark:border-emerald-500/20 bg-emerald-50 border border-emerald-200 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 presence-pulse" />
-            <Headphones className="w-3.5 h-3.5" />
-            <span className="text-[11px] font-medium">Huddle Active</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsSearchOpen(!isSearchOpen)}
-            title="Search messages in circle"
-            className={`p-2 rounded-xl border transition-colors ${
-              isSearchOpen
-                ? 'dark:bg-purple-600/20 dark:border-purple-500/40 dark:text-purple-400 bg-purple-100 border-purple-300 text-purple-700'
-                : 'dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <Search className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsWallpaperModalOpen(true)}
-            title="Chat Wallpaper"
-            className="relative p-2 rounded-xl dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900 border transition-colors"
-          >
-            <ImageIcon className="w-4 h-4" />
-            {hasChatOverride(chatKey) && (
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-indigo-500" />
-            )}
-          </button>
-
           <button
             type="button"
             onClick={() => setIsMembersModalOpen(true)}
-            title="Circle Members & Invite"
-            className="p-2.5 rounded-xl dark:hover:bg-white/5 dark:border-white/10 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 transition-all text-xs flex items-center gap-1.5"
+            title="View circle details & members"
+            className="flex items-center gap-3 min-w-0 text-left rounded-xl py-1 px-1.5 -ml-1.5 hover:bg-slate-100/80 dark:hover:bg-white/5 active:scale-[0.99] transition-all cursor-pointer"
           >
-            <UserPlus className="w-4 h-4 text-purple-500" />
-            <span className="hidden sm:inline">Members</span>
-          </button>
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-violet-500 flex items-center justify-center font-bold text-white text-sm shrink-0 shadow-md ring-1 ring-white/10 overflow-hidden">
+              {circle?.avatarUrl ? (
+                <img src={circle.avatarUrl} alt={circle.name} className="w-full h-full object-cover" />
+              ) : (
+                <Users className="w-5 h-5" />
+              )}
+            </div>
 
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold dark:text-white text-slate-900 truncate">
+                {circle?.name || 'Circle'}
+              </h2>
+              <p className="text-[11px] dark:text-slate-400 text-slate-500 truncate">
+                {circle?.description || circle?.pinnedTopic || 'Intimate quiet circle'}
+              </p>
+            </div>
+          </button>
+        </div>
+
+        {/* Actions: Options Menu (⋮) */}
+        <div ref={optionsMenuRef} className="relative shrink-0">
           <button
             type="button"
-            onClick={() => setIsPollModalOpen(true)}
-            title="Create Group Decision Poll"
-            className="p-2.5 rounded-xl dark:hover:bg-white/5 dark:border-white/10 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 transition-all text-xs flex items-center gap-1.5"
+            onClick={() => setIsOptionsMenuOpen((prev) => !prev)}
+            aria-label="Circle options"
+            aria-expanded={isOptionsMenuOpen}
+            title="Circle options"
+            className={`p-2 rounded-xl border transition-colors ${
+              isOptionsMenuOpen
+                ? 'dark:bg-white/10 dark:border-white/15 dark:text-white bg-slate-100 border-slate-300 text-slate-900'
+                : 'dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900'
+            }`}
           >
-            <BarChart3 className="w-4 h-4 text-blue-500" />
-            <span className="hidden sm:inline">Poll</span>
+            <MoreVertical className="w-4 h-4" />
           </button>
+
+          {isOptionsMenuOpen && (
+            <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl dark:bg-[#121218]/95 bg-white/95 backdrop-blur-2xl border dark:border-white/15 border-slate-200 shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOptionsMenuOpen(false);
+                  setIsMembersModalOpen(true);
+                }}
+                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+              >
+                <Users className="w-4 h-4 text-purple-500 shrink-0" />
+                <span className="flex-1 truncate">Circle Info & Members</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOptionsMenuOpen(false);
+                  setIsSearchOpen(true);
+                }}
+                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+              >
+                <Search className="w-4 h-4 dark:text-slate-400 text-slate-500 shrink-0" />
+                <span className="flex-1 truncate">Search Messages</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOptionsMenuOpen(false);
+                  setIsWallpaperModalOpen(true);
+                }}
+                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+              >
+                <ImageIcon className="w-4 h-4 text-indigo-500 shrink-0" />
+                <span className="flex-1 truncate">Chat Wallpaper</span>
+                {hasChatOverride(chatKey) && (
+                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                    Custom
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOptionsMenuOpen(false);
+                  setIsPollModalOpen(true);
+                }}
+                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+              >
+                <BarChart3 className="w-4 h-4 text-blue-500 shrink-0" />
+                <span className="flex-1 truncate">Create Decision Poll</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -798,7 +924,10 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
       )}
 
       {/* Messages Feed */}
-      <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3">
+      <div
+        ref={scrollContainerRef}
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3"
+      >
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-slate-500">
             <div className="w-12 h-12 rounded-2xl dark:bg-purple-600/10 bg-purple-50 border dark:border-purple-500/20 border-purple-200 flex items-center justify-center mb-3 text-purple-500">
@@ -1467,6 +1596,12 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         maxMembers={circle?.maxMembers || 25}
         members={circle?.members || []}
         isAdmin={circle?.isAdmin || false}
+        description={circle?.description}
+        pinnedTopic={circle?.pinnedTopic}
+        createdAt={circle?.createdAt || circle?._creationTime}
+        onOpenSearch={() => setIsSearchOpen(true)}
+        onOpenWallpaper={() => setIsWallpaperModalOpen(true)}
+        onCreatePoll={() => setIsPollModalOpen(true)}
         onLeaveCircle={onBack}
       />
 

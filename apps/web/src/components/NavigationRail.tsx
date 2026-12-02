@@ -16,7 +16,7 @@ interface NavigationRailProps {
   onSelectTab: (tab: 'chats' | 'circles' | 'requests' | 'calls' | 'settings') => void;
   unreadChatsCount?: number;
   pendingRequestsCount?: number;
-  circlesCount?: number;
+  unreadCirclesCount?: number;
   onQuickCompose?: () => void;
   onOpenArcade?: () => void;
 }
@@ -26,7 +26,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   onSelectTab,
   unreadChatsCount = 0,
   pendingRequestsCount = 0,
-  circlesCount = 0,
+  unreadCirclesCount = 0,
   onQuickCompose,
   onOpenArcade,
 }) => {
@@ -98,9 +98,9 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             title="Circles & Communities"
           >
             <Users className="w-5 h-5" />
-            {circlesCount > 0 && (
+            {unreadCirclesCount > 0 && (
               <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-purple-600 text-white font-bold text-[9px] flex items-center justify-center ring-2 dark:ring-[#09090b] ring-[#f4f4f6]">
-                {circlesCount}
+                {unreadCirclesCount > 99 ? '99+' : unreadCirclesCount}
               </span>
             )}
           </button>
