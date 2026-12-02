@@ -26,12 +26,17 @@ import {
   Image as ImageIcon,
   MoreVertical,
   ChevronDown,
+  Phone,
+  Video,
+  Lock,
 } from 'lucide-react';
 import { MarkdownText, isEmojiOnlyMessage } from './MarkdownText.js';
 import { VoiceNotePlayer } from './VoiceNotePlayer.js';
 import { PollCard } from './PollCard.js';
 import { CreatePollModal } from './CreatePollModal.js';
 import { CircleMembersModal } from './CircleMembersModal.js';
+import { GroupCallOverlay } from './GroupCallOverlay.js';
+import { useCircleCall } from '../hooks/useCircleCall.js';
 import { Emoji } from './Emoji.js';
 import { EmojiPickerDrawer } from './EmojiPickerDrawer.js';
 import { TelegramStickerMessage } from './TelegramStickerMessage.js';
@@ -86,6 +91,11 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
   const [activeGameMatchId, setActiveGameMatchId] = useState<string | null>(null);
   const [isCreatingGame, setIsCreatingGame] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() => isNetworkOnline());
+
+  // Multi-peer Group Voice & Video Call
+  const circleCall = useCircleCall(circleId, currentUser?.id);
+  const canSendMessages = !circle?.onlyAdminsCanMessage || Boolean(circle?.isAdmin);
+  const canEditTopic = !circle?.onlyAdminsCanEditInfo || Boolean(circle?.isAdmin);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -864,81 +874,126 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
           </button>
         </div>
 
-        {/* Actions: Options Menu (⋮) */}
-        <div ref={optionsMenuRef} className="relative shrink-0">
+        {/* Actions: Group Call Buttons + Options Menu (⋮) */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => setIsOptionsMenuOpen((prev) => !prev)}
-            aria-label="Circle options"
-            aria-expanded={isOptionsMenuOpen}
-            title="Circle options"
-            className={`p-2 rounded-xl border transition-colors ${
-              isOptionsMenuOpen
-                ? 'dark:bg-white/10 dark:border-white/15 dark:text-white bg-slate-100 border-slate-300 text-slate-900'
-                : 'dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900'
-            }`}
+            disabled={!isOnline || circleCall.isConnecting || circleCall.isJoined}
+            onClick={() => void circleCall.startCall(false)}
+            title="Start Group Voice Call"
+            aria-label="Start Group Voice Call"
+            className="p-2 rounded-xl border dark:border-white/5 border-slate-200 dark:text-slate-400 text-slate-500 dark:hover:text-emerald-400 hover:text-emerald-600 dark:hover:bg-white/5 hover:bg-slate-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <MoreVertical className="w-4 h-4" />
+            <Phone className="w-4 h-4" />
           </button>
 
-          {isOptionsMenuOpen && (
-            <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl dark:bg-[#121218]/95 bg-white/95 backdrop-blur-2xl border dark:border-white/15 border-slate-200 shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOptionsMenuOpen(false);
-                  setIsMembersModalOpen(true);
-                }}
-                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
-              >
-                <Users className="w-4 h-4 text-purple-500 shrink-0" />
-                <span className="flex-1 truncate">Circle Info & Members</span>
-              </button>
+          <button
+            type="button"
+            disabled={!isOnline || circleCall.isConnecting || circleCall.isJoined}
+            onClick={() => void circleCall.startCall(true)}
+            title="Start Group Video Call"
+            aria-label="Start Group Video Call"
+            className="p-2 rounded-xl border dark:border-white/5 border-slate-200 dark:text-slate-400 text-slate-500 dark:hover:text-purple-400 hover:text-purple-600 dark:hover:bg-white/5 hover:bg-slate-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Video className="w-4 h-4" />
+          </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOptionsMenuOpen(false);
-                  setIsSearchOpen(true);
-                }}
-                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
-              >
-                <Search className="w-4 h-4 dark:text-slate-400 text-slate-500 shrink-0" />
-                <span className="flex-1 truncate">Search Messages</span>
-              </button>
+          <div ref={optionsMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsOptionsMenuOpen((prev) => !prev)}
+              aria-label="Circle options"
+              aria-expanded={isOptionsMenuOpen}
+              title="Circle options"
+              className={`p-2 rounded-xl border transition-colors ${
+                isOptionsMenuOpen
+                  ? 'dark:bg-white/10 dark:border-white/15 dark:text-white bg-slate-100 border-slate-300 text-slate-900'
+                  : 'dark:hover:bg-white/5 dark:border-white/5 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOptionsMenuOpen(false);
-                  setIsWallpaperModalOpen(true);
-                }}
-                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
-              >
-                <ImageIcon className="w-4 h-4 text-indigo-500 shrink-0" />
-                <span className="flex-1 truncate">Chat Wallpaper</span>
-                {hasChatOverride(chatKey) && (
-                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                    Custom
-                  </span>
-                )}
-              </button>
+            {isOptionsMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl dark:bg-[#121218]/95 bg-white/95 backdrop-blur-2xl border dark:border-white/15 border-slate-200 shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOptionsMenuOpen(false);
+                    setIsMembersModalOpen(true);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+                >
+                  <Users className="w-4 h-4 text-purple-500 shrink-0" />
+                  <span className="flex-1 truncate">Circle Info & Members</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOptionsMenuOpen(false);
-                  setIsPollModalOpen(true);
-                }}
-                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
-              >
-                <BarChart3 className="w-4 h-4 text-blue-500 shrink-0" />
-                <span className="flex-1 truncate">Create Decision Poll</span>
-              </button>
-            </div>
-          )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOptionsMenuOpen(false);
+                    setIsSearchOpen(true);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+                >
+                  <Search className="w-4 h-4 dark:text-slate-400 text-slate-500 shrink-0" />
+                  <span className="flex-1 truncate">Search Messages</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOptionsMenuOpen(false);
+                    setIsWallpaperModalOpen(true);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+                >
+                  <ImageIcon className="w-4 h-4 text-indigo-500 shrink-0" />
+                  <span className="flex-1 truncate">Chat Wallpaper</span>
+                  {hasChatOverride(chatKey) && (
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                      Custom
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOptionsMenuOpen(false);
+                    setIsPollModalOpen(true);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-medium dark:text-slate-200 text-slate-800 dark:hover:bg-white/10 hover:bg-slate-100 transition-colors text-left"
+                >
+                  <BarChart3 className="w-4 h-4 text-blue-500 shrink-0" />
+                  <span className="flex-1 truncate">Create Decision Poll</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Live Active Group Call Banner */}
+      {circleCall.activeCall && !circleCall.isJoined && (
+        <div className="relative z-10 px-4 py-2 dark:bg-emerald-950/35 bg-emerald-50/90 backdrop-blur-md border-b dark:border-emerald-500/25 border-emerald-200 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className="font-medium dark:text-emerald-200 text-emerald-900 truncate">
+              Group {circleCall.activeCall.isVideo ? 'Video' : 'Voice'} Call in progress ·{' '}
+              {circleCall.activeCall.participants.length} joined
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={!isOnline || circleCall.isConnecting}
+            onClick={() => void circleCall.joinCall(circleCall.activeCall!.isVideo)}
+            className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shrink-0 shadow-sm transition-colors disabled:opacity-50"
+          >
+            {circleCall.isConnecting ? 'Joining...' : 'Join'}
+          </button>
+        </div>
+      )}
 
       {/* In-Chat Search Bar */}
       {isSearchOpen && (
@@ -1028,7 +1083,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
             </p>
           )}
         </div>
-        {!isEditingTopic && (
+        {!isEditingTopic && canEditTopic && (
           <button
             type="button"
             onClick={() => setIsEditingTopic(true)}
@@ -1040,12 +1095,14 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
       </div>
 
       {/* Error notification banner */}
-      {errorMessage && (
+      {(errorMessage || circleCall.error) && (
         <div className="relative z-10 mx-4 mt-2 p-2.5 rounded-xl dark:bg-rose-500/10 bg-rose-50 border dark:border-rose-500/30 border-rose-200 text-rose-600 dark:text-rose-300 text-xs flex items-center justify-between">
-          <span>{errorMessage}</span>
-          <button type="button" onClick={() => setErrorMessage(null)} className="dark:text-slate-400 text-slate-500 dark:hover:text-white hover:text-slate-900">
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <span>{errorMessage || circleCall.error}</span>
+          {errorMessage && (
+            <button type="button" onClick={() => setErrorMessage(null)} className="dark:text-slate-400 text-slate-500 dark:hover:text-white hover:text-slate-900">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       )}
 
@@ -1126,7 +1183,15 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                   <div className={`flex flex-col my-1.5 ${isMe ? 'items-end' : 'items-start'}`}>
                     {!isMe && msg.senderDisplayName && (
                       <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 ml-1 mb-1">
-                        {msg.senderDisplayName}
+                        <span>{msg.senderDisplayName}</span>
+                        {msg.senderDisplayRole && (
+                          <span className="ml-1 font-normal opacity-75">({msg.senderDisplayRole})</span>
+                        )}
+                      </span>
+                    )}
+                    {isMe && msg.senderDisplayRole && (
+                      <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 mr-1 mb-1">
+                        You <span className="font-normal opacity-75">({msg.senderDisplayRole})</span>
                       </span>
                     )}
 
@@ -1178,7 +1243,15 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                   {/* Sender Display Name in Group Chat */}
                   {!isMe && (
                     <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 ml-1 mb-1">
-                      {msg.senderDisplayName}
+                      <span>{msg.senderDisplayName}</span>
+                      {msg.senderDisplayRole && (
+                        <span className="ml-1 font-normal opacity-75">({msg.senderDisplayRole})</span>
+                      )}
+                    </span>
+                  )}
+                  {isMe && msg.senderDisplayRole && (
+                    <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 mr-1 mb-1">
+                      You <span className="font-normal opacity-75">({msg.senderDisplayRole})</span>
                     </span>
                   )}
 
@@ -1324,7 +1397,7 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
                       >
                         <Reply className="w-3.5 h-3.5" />
                       </button>
-                      {isMe && !msg.isDeleted && (
+                      {(isMe || circle?.isAdmin) && !msg.isDeleted && (
                         <button
                           type="button"
                           onClick={() => handleDeleteMessage(msg._id)}
@@ -1450,8 +1523,13 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         </div>
       )}
 
-      {/* Voice Recording Bar */}
-      {isRecordingVoice ? (
+      {/* Composer / Admin-Only Notice */}
+      {!canSendMessages ? (
+        <div className="relative z-20 px-4 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t dark:border-white/[0.08] border-slate-200/80 dark:bg-[#121215]/85 bg-white/90 backdrop-blur-md flex items-center justify-center gap-2 text-xs font-medium dark:text-slate-400 text-slate-600 shrink-0">
+          <Lock className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+          <span>Only circle admins can send messages</span>
+        </div>
+      ) : isRecordingVoice ? (
         <div className="relative z-20 p-3 border-t dark:border-white/[0.08] border-slate-200/80 dark:bg-[#121215] bg-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-rose-500 text-xs font-semibold animate-pulse">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
@@ -1741,6 +1819,9 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
         maxMembers={circle?.maxMembers || 25}
         members={circle?.members || []}
         isAdmin={circle?.isAdmin || false}
+        createdById={circle?.createdById}
+        onlyAdminsCanMessage={circle?.onlyAdminsCanMessage}
+        onlyAdminsCanEditInfo={circle?.onlyAdminsCanEditInfo}
         description={circle?.description}
         pinnedTopic={circle?.pinnedTopic}
         createdAt={circle?.createdAt || circle?._creationTime}
@@ -1791,7 +1872,9 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
             : undefined
         }
         onDelete={
-          actionSheetMsg && actionSheetMsg.senderId === currentUser?.id && !actionSheetMsg.isDeleted
+          actionSheetMsg &&
+          (actionSheetMsg.senderId === currentUser?.id || circle?.isAdmin) &&
+          !actionSheetMsg.isDeleted
             ? () => void handleDeleteMessage(actionSheetMsg._id)
             : undefined
         }
@@ -1823,6 +1906,22 @@ export const CircleChat: React.FC<CircleChatProps> = ({ circleId, onBack }) => {
           </div>
         </div>
       )}
+
+      {/* Multi-Peer Group Voice & Video Call Overlay */}
+      <GroupCallOverlay
+        circleName={circle?.name || 'Circle'}
+        activeCall={circleCall.activeCall}
+        isJoined={circleCall.isJoined}
+        currentUserId={currentUser?.id || ''}
+        localStream={circleCall.localStream}
+        remoteStreams={circleCall.remoteStreams}
+        isAudioMuted={circleCall.isAudioMuted}
+        isVideoOff={circleCall.isVideoOff}
+        callDuration={circleCall.callDuration}
+        onToggleAudio={circleCall.toggleAudio}
+        onToggleVideo={circleCall.toggleVideo}
+        onLeaveCall={() => void circleCall.leaveCall()}
+      />
     </div>
   );
 };

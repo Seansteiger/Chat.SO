@@ -9,7 +9,7 @@ import {
   SunMedium,
   Droplets,
   RotateCcw,
-  Sparkles,
+  Palette,
 } from 'lucide-react';
 import { useWallpaper, WallpaperConfig } from '../hooks/useWallpaper.js';
 import { ChatWallpaperLayer } from './ChatWallpaperLayer.js';
@@ -344,7 +344,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                 }`}
               >
                 <div className="absolute inset-0 dark:bg-zinc-900 bg-slate-100 flex items-center justify-center">
-                  <Sparkles className="w-4 h-4 dark:text-zinc-500 text-slate-400" />
+                  <Palette className="w-4 h-4 dark:text-zinc-500 text-slate-400" />
                 </div>
                 {draft === null && (
                   <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow">

@@ -22,7 +22,7 @@ import {
   Bell,
   Crop,
   Image as ImageIcon,
-  Sparkles,
+  Palette,
 } from 'lucide-react';
 import { useEmojiSet } from '../hooks/useEmojiSet.js';
 import { Emoji } from './Emoji.js';
@@ -346,7 +346,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
                       ) : presetBg ? (
                         <div className="w-full h-full" style={{ background: presetBg }} />
                       ) : (
-                        <Sparkles className="w-4 h-4 text-indigo-500" />
+                        <Palette className="w-4 h-4 text-indigo-500" />
                       )}
                       {globalWallpaper && globalWallpaper.dimming > 0 && !isDefaultTheme && (
                         <div

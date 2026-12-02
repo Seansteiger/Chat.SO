@@ -372,6 +372,10 @@ export const getCallLogs = query({
           status,
           duration: call.duration || 0,
           createdAt: call.createdAt,
+          connectedAt: call.connectedAt || null,
+          endedAt: call.updatedAt || null,
+          endedReason: call.endedReason || null,
+          state: call.state,
           peer: peer
             ? {
                 id: peer._id,

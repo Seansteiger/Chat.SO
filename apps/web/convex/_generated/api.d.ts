@@ -9,6 +9,7 @@
  */
 
 import type * as auth_email from "../auth_email.js";
+import type * as circleCalls from "../circleCalls.js";
 import type * as circles from "../circles.js";
 import type * as files from "../files.js";
 import type * as games from "../games.js";
@@ -27,6 +28,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth_email: typeof auth_email;
+  circleCalls: typeof circleCalls;
   circles: typeof circles;
   files: typeof files;
   games: typeof games;

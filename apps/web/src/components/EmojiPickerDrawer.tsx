@@ -17,7 +17,7 @@ import {
   Smile,
   Sticker,
   Clock,
-  Sparkles,
+  Flame,
   Hand,
   Heart,
   PawPrint,
@@ -59,7 +59,7 @@ function addRecentEmoji(emoji: string): string[] {
 
 const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   recent: Clock,
-  reactions: Sparkles,
+  reactions: Flame,
   smileys: Smile,
   gestures: Hand,
   hearts: Heart,

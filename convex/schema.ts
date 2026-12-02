@@ -131,6 +131,8 @@ export default defineSchema({
     createdById: v.id("users"),
     maxMembers: v.number(),
     pinnedTopic: v.optional(v.string()),
+    onlyAdminsCanMessage: v.optional(v.boolean()),
+    onlyAdminsCanEditInfo: v.optional(v.boolean()),
     lastMessageAt: v.number(),
     createdAt: v.number(),
   }).index("by_created_by", ["createdById"]),
@@ -139,6 +141,7 @@ export default defineSchema({
     circleId: v.id("circles"),
     userId: v.id("users"),
     role: v.union(v.literal("ADMIN"), v.literal("MEMBER")),
+    displayRole: v.optional(v.string()),
     joinedAt: v.number(),
   })
     .index("by_circle", ["circleId"])
@@ -245,6 +248,40 @@ export default defineSchema({
     data: v.string(),
     createdAt: v.number(),
   }).index("by_call_receiver", ["callId", "receiverId"]),
+
+  circleCalls: defineTable({
+    circleId: v.id("circles"),
+    startedById: v.id("users"),
+    isVideo: v.boolean(),
+    status: v.union(v.literal("ACTIVE"), v.literal("ENDED")),
+    startedAt: v.number(),
+    endedAt: v.optional(v.number()),
+  })
+    .index("by_circle", ["circleId", "status"])
+    .index("by_status", ["status"]),
+
+  circleCallParticipants: defineTable({
+    callId: v.id("circleCalls"),
+    circleId: v.id("circles"),
+    userId: v.id("users"),
+    isMuted: v.boolean(),
+    isCameraOff: v.boolean(),
+    joinedAt: v.number(),
+    leftAt: v.optional(v.number()),
+    isActive: v.boolean(),
+  })
+    .index("by_call", ["callId", "isActive"])
+    .index("by_call_user", ["callId", "userId"]),
+
+  circleCallSignals: defineTable({
+    callId: v.id("circleCalls"),
+    fromUserId: v.id("users"),
+    toUserId: v.id("users"),
+    type: v.union(v.literal("offer"), v.literal("answer"), v.literal("ice_candidate")),
+    payload: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_call_to", ["callId", "toUserId"]),
 
   pushSubscriptions: defineTable({
     userId: v.id("users"),

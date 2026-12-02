@@ -13,7 +13,6 @@ import {
   BatteryCharging,
   Moon,
   Palette,
-  Sparkles,
   Bookmark,
   Bell,
   MessageSquare,
@@ -31,6 +30,7 @@ import {
   Plus,
   X,
   ChevronRight,
+  ChevronDown,
   Camera,
   Edit3,
   LogOut,
@@ -210,6 +210,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const [callLogs, setCallLogs] = useState<any[]>([]);
+  const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
   const [myCircles, setMyCircles] = useState<any[]>([]);
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [isCreateCircleOpen, setIsCreateCircleOpen] = useState(false);
@@ -911,102 +912,293 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           ) : (
             callLogs.map((call) => {
-              const peerName = call.peer?.displayName || call.peer?.handle || 'User';
-              const timeDisplay = formatCallTimestamp(call.createdAt || call._creationTime);
+              const callId = call.id || call._id;
+              const isExpanded = expandedCallId === callId;
+              const peerName = call.peer?.displayName || call.peer?.handle || call.peer?.username || 'User';
+              const ts = call.createdAt || call._creationTime;
+              const timeDisplay = formatCallTimestamp(ts);
               const durationDisplay = formatCallDuration(call.duration);
+
+              const statusLower = String(call.status || '').toLowerCase();
+              const isMissed = statusLower === 'missed';
+              const isDeclined = statusLower === 'declined' || statusLower === 'rejected';
+              const isOngoing = statusLower === 'ongoing';
+
+              const fullDateTime = ts
+                ? new Date(ts).toLocaleString([], {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : 'Unknown';
+
+              const endTimeStr =
+                call.endedAt && call.duration > 0
+                  ? `${new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} → ${new Date(call.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                  : null;
+
+              const statusBadge = isMissed
+                ? {
+                    label: 'Missed',
+                    cls: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20',
+                  }
+                : isDeclined
+                ? {
+                    label: 'Declined',
+                    cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20',
+                  }
+                : isOngoing
+                ? {
+                    label: 'Ongoing',
+                    cls: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20',
+                  }
+                : {
+                    label: 'Completed',
+                    cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
+                  };
 
               return (
                 <div
-                  key={call.id || call._id}
-                  className="w-full p-2.5 rounded-2xl flex items-center justify-between gap-3 text-left dark:hover:bg-white/[0.04] hover:bg-slate-100/80 transition-all border border-transparent dark:hover:border-white/5 hover:border-slate-200/60 group"
+                  key={callId}
+                  onClick={() => setExpandedCallId((prev) => (prev === callId ? null : callId))}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setExpandedCallId((prev) => (prev === callId ? null : callId));
+                    }
+                  }}
+                  aria-expanded={isExpanded}
+                  className={`w-full rounded-2xl text-left transition-all border cursor-pointer ${
+                    isExpanded
+                      ? 'dark:bg-white/[0.04] bg-slate-100/80 dark:border-white/10 border-slate-200/80 shadow-xs'
+                      : 'border-transparent dark:hover:bg-white/[0.04] hover:bg-slate-100/80 dark:hover:border-white/5 hover:border-slate-200/60'
+                  }`}
                 >
-                  {/* Peer Avatar with Direction Badge */}
-                  <div className="relative shrink-0">
-                    {call.peer?.avatarUrl ? (
-                      <img
-                        src={call.peer.avatarUrl}
-                        alt={peerName}
-                        className="w-10 h-10 rounded-full object-cover ring-1 dark:ring-white/10 ring-slate-200"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white font-bold text-xs ring-1 ring-white/10">
-                        {peerName.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <span
-                      className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] shadow-sm ${
-                        call.direction === 'incoming'
-                          ? call.status === 'MISSED'
+                  <div className="p-2.5 flex items-center justify-between gap-3 group">
+                    {/* Peer Avatar with Direction Badge */}
+                    <div className="relative shrink-0">
+                      {call.peer?.avatarUrl ? (
+                        <img
+                          src={call.peer.avatarUrl}
+                          alt={peerName}
+                          className="w-10 h-10 rounded-full object-cover ring-1 dark:ring-white/10 ring-slate-200"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white font-bold text-xs ring-1 ring-white/10">
+                          {peerName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] shadow-sm ${
+                          call.direction === 'incoming'
+                            ? isMissed
+                              ? 'bg-rose-500 text-white'
+                              : isDeclined
+                              ? 'bg-amber-500 text-white'
+                              : isOngoing
+                              ? 'bg-indigo-500 text-white'
+                              : 'bg-emerald-500 text-white'
+                            : isMissed
                             ? 'bg-rose-500 text-white'
-                            : call.status === 'REJECTED'
-                            ? 'bg-slate-500 text-white'
-                            : 'bg-emerald-500 text-white'
-                          : 'bg-indigo-500 text-white'
-                      }`}
-                    >
-                      {call.direction === 'incoming' ? (
-                        call.status === 'MISSED' ? (
-                          <PhoneMissed className="w-2.5 h-2.5" />
-                        ) : call.status === 'REJECTED' ? (
-                          <PhoneOff className="w-2.5 h-2.5" />
+                            : isDeclined
+                            ? 'bg-amber-500 text-white'
+                            : 'bg-indigo-500 text-white'
+                        }`}
+                      >
+                        {call.direction === 'incoming' ? (
+                          isMissed ? (
+                            <PhoneMissed className="w-2.5 h-2.5" />
+                          ) : isDeclined ? (
+                            <PhoneOff className="w-2.5 h-2.5" />
+                          ) : (
+                            <PhoneIncoming className="w-2.5 h-2.5" />
+                          )
                         ) : (
-                          <PhoneIncoming className="w-2.5 h-2.5" />
-                        )
-                      ) : (
-                        <PhoneOutgoing className="w-2.5 h-2.5" />
-                      )}
-                    </span>
-                  </div>
-
-                  {/* Call Details & Timestamps */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-semibold dark:text-white text-slate-900 truncate">
-                        {peerName}
+                          <PhoneOutgoing className="w-2.5 h-2.5" />
+                        )}
                       </span>
-                      {timeDisplay && (
-                        <span className="text-[10px] font-medium dark:text-slate-400 text-slate-500 shrink-0">
-                          {timeDisplay}
-                        </span>
-                      )}
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] dark:text-slate-400 text-slate-500 mt-0.5">
-                      {call.direction === 'incoming' ? (
-                        call.status === 'MISSED' ? (
-                          <span className="text-rose-500 font-medium">Missed</span>
-                        ) : call.status === 'REJECTED' ? (
-                          <span className="text-slate-400">Declined</span>
+
+                    {/* Call Details & Timestamps */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-semibold dark:text-white text-slate-900 truncate">
+                          {peerName}
+                        </span>
+                        {timeDisplay && (
+                          <span className="text-[10px] font-medium dark:text-slate-400 text-slate-500 shrink-0">
+                            {timeDisplay}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[11px] dark:text-slate-400 text-slate-500 mt-0.5">
+                        {call.direction === 'incoming' ? (
+                          isMissed ? (
+                            <span className="text-rose-500 font-medium">Missed</span>
+                          ) : isDeclined ? (
+                            <span className="text-amber-500 font-medium">Declined</span>
+                          ) : isOngoing ? (
+                            <span className="text-indigo-400 font-medium">Ongoing</span>
+                          ) : (
+                            <span className="text-emerald-500 font-medium">Answered</span>
+                          )
+                        ) : isMissed ? (
+                          <span className="text-rose-500 font-medium">Unanswered</span>
+                        ) : isDeclined ? (
+                          <span className="text-amber-500 font-medium">Declined</span>
+                        ) : isOngoing ? (
+                          <span className="text-indigo-400 font-medium">Calling</span>
                         ) : (
-                          <span className="text-emerald-500 font-medium">Answered</span>
-                        )
-                      ) : (
-                        <span className="text-indigo-400 font-medium">Outgoing</span>
-                      )}
-                      <span>•</span>
-                      <span>{call.isVideo ? 'Video' : 'Voice'}</span>
-                      {durationDisplay && (
-                        <>
-                          <span>•</span>
-                          <span className="font-mono text-[10px]">{durationDisplay}</span>
-                        </>
-                      )}
+                          <span className="text-indigo-400 font-medium">Outgoing</span>
+                        )}
+                        <span>•</span>
+                        <span>{call.isVideo ? 'Video' : 'Voice'}</span>
+                        {durationDisplay && (
+                          <>
+                            <span>•</span>
+                            <span className="font-mono text-[10px]">{durationDisplay}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 dark:text-slate-500 text-slate-400 transition-transform duration-200 ${
+                          isExpanded ? 'rotate-180 text-indigo-500 dark:text-indigo-400' : ''
+                        }`}
+                      />
+                      {/* Call Back Button */}
+                      <button
+                        type="button"
+                        disabled={!isOnline}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!isOnline) return;
+                          if (call.peer) onStartCall?.(call.peer, call.isVideo);
+                        }}
+                        title={!isOnline ? 'Offline' : `Call ${peerName}`}
+                        className="p-2 rounded-xl dark:bg-white/5 dark:hover:bg-indigo-600 dark:text-slate-300 dark:hover:text-white bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white transition-all shrink-0 active:scale-95 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {call.isVideo ? <Video className="w-4 h-4" /> : <Phone className="w-4 h-4" />}
+                      </button>
                     </div>
                   </div>
 
-                  {/* Call Back Button */}
-                  <button
-                    type="button"
-                    disabled={!isOnline}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!isOnline) return;
-                      if (call.peer) onStartCall?.(call.peer, call.isVideo);
-                    }}
-                    title={!isOnline ? 'Offline' : `Call ${peerName}`}
-                    className="p-2 rounded-xl dark:bg-white/5 dark:hover:bg-indigo-600 dark:text-slate-300 dark:hover:text-white bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white transition-all shrink-0 active:scale-95 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  {/* Smooth Expandable Details Panel */}
+                  <div
+                    className={`grid transition-all duration-200 ease-out ${
+                      isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                    }`}
                   >
-                    {call.isVideo ? <Video className="w-4 h-4" /> : <Phone className="w-4 h-4" />}
-                  </button>
+                    <div className="overflow-hidden">
+                      <div className="px-2.5 pb-2.5 pt-1 border-t dark:border-white/5 border-slate-200/70 space-y-2">
+                        <div className="bg-slate-100/70 dark:bg-white/[0.04] rounded-xl p-2.5 text-[11px] grid grid-cols-2 gap-x-3 gap-y-2">
+                          <div>
+                            <div className="text-[10px] uppercase tracking-wider dark:text-slate-500 text-slate-400 font-semibold">
+                              Type
+                            </div>
+                            <div className="font-medium dark:text-slate-200 text-slate-800 mt-0.5">
+                              {call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'}{' '}
+                              {call.isVideo ? 'Video Call' : 'Voice Call'}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="text-[10px] uppercase tracking-wider dark:text-slate-500 text-slate-400 font-semibold">
+                              Duration
+                            </div>
+                            <div className="font-medium dark:text-slate-200 text-slate-800 mt-0.5 font-mono">
+                              {call.duration > 0
+                                ? formatCallDuration(call.duration)
+                                : isMissed
+                                ? 'Not answered'
+                                : isDeclined
+                                ? 'Declined'
+                                : isOngoing
+                                ? 'In progress'
+                                : '0s'}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="text-[10px] uppercase tracking-wider dark:text-slate-500 text-slate-400 font-semibold">
+                              Date &amp; Time
+                            </div>
+                            <div className="font-medium dark:text-slate-200 text-slate-800 mt-0.5 leading-snug">
+                              {fullDateTime}
+                            </div>
+                            {endTimeStr && (
+                              <div className="text-[10px] font-mono dark:text-slate-400 text-slate-500 mt-0.5">
+                                {endTimeStr}
+                              </div>
+                            )}
+                          </div>
+
+                          <div>
+                            <div className="text-[10px] uppercase tracking-wider dark:text-slate-500 text-slate-400 font-semibold">
+                              Status
+                            </div>
+                            <div className="mt-0.5">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusBadge.cls}`}
+                              >
+                                {statusBadge.label}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Quick Action Bar */}
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!call.peer}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (call.peer) onSelectUser(call.peer);
+                            }}
+                            className="py-1.5 px-2 rounded-full text-[11px] font-semibold flex items-center justify-center gap-1.5 dark:bg-white/5 dark:hover:bg-white/10 dark:text-slate-200 bg-white hover:bg-slate-200/70 text-slate-700 border dark:border-white/10 border-slate-200/80 transition-colors active:scale-95 disabled:opacity-50"
+                          >
+                            <MessageSquare className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
+                            <span>Message</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!isOnline || !call.peer}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!isOnline || !call.peer) return;
+                              onStartCall?.(call.peer, false);
+                            }}
+                            className="py-1.5 px-2 rounded-full text-[11px] font-semibold flex items-center justify-center gap-1.5 dark:bg-white/5 dark:hover:bg-emerald-500/20 dark:text-slate-200 bg-white hover:bg-emerald-50 text-slate-700 border dark:border-white/10 border-slate-200/80 transition-colors active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <Phone className="w-3 h-3 text-emerald-500" />
+                            <span>Voice</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!isOnline || !call.peer}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!isOnline || !call.peer) return;
+                              onStartCall?.(call.peer, true);
+                            }}
+                            className="py-1.5 px-2 rounded-full text-[11px] font-semibold flex items-center justify-center gap-1.5 dark:bg-white/5 dark:hover:bg-indigo-500/20 dark:text-slate-200 bg-white hover:bg-indigo-50 text-slate-700 border dark:border-white/10 border-slate-200/80 transition-colors active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <Video className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
+                            <span>Video</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               );
             })
@@ -1260,7 +1452,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 title="Cycle to next theme"
                 className="text-[10px] font-semibold text-indigo-500 hover:text-indigo-400 flex items-center gap-1 transition-colors"
               >
-                <Sparkles className="w-3 h-3" />
+                <Palette className="w-3 h-3" />
                 <span>Cycle Theme</span>
               </button>
             </div>

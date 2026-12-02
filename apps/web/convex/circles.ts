@@ -1,6 +1,12 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 
+function normalizeDisplayRole(role?: string): string | undefined {
+  if (!role) return undefined;
+  const trimmed = role.trim().slice(0, 24);
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 export const createCircle = mutation({
   args: {
     name: v.string(),
@@ -8,6 +14,15 @@ export const createCircle = mutation({
     avatarUrl: v.optional(v.string()),
     createdById: v.id("users"),
     maxMembers: v.optional(v.number()),
+    creatorDisplayRole: v.optional(v.string()),
+    initialMembers: v.optional(
+      v.array(
+        v.object({
+          userId: v.id("users"),
+          displayRole: v.optional(v.string()),
+        })
+      )
+    ),
   },
   handler: async (ctx, args) => {
     const cleanName = args.name.trim();
@@ -15,6 +30,7 @@ export const createCircle = mutation({
 
     // Intimate group rule: max 25 members
     const maxMembers = Math.min(25, Math.max(2, args.maxMembers || 25));
+    const now = Date.now();
 
     const circleId = await ctx.db.insert("circles", {
       name: cleanName,
@@ -22,8 +38,8 @@ export const createCircle = mutation({
       avatarUrl: args.avatarUrl,
       createdById: args.createdById,
       maxMembers,
-      lastMessageAt: Date.now(),
-      createdAt: Date.now(),
+      lastMessageAt: now,
+      createdAt: now,
     });
 
     // Add creator as ADMIN
@@ -31,8 +47,32 @@ export const createCircle = mutation({
       circleId,
       userId: args.createdById,
       role: "ADMIN",
-      joinedAt: Date.now(),
+      displayRole: normalizeDisplayRole(args.creatorDisplayRole),
+      joinedAt: now,
     });
+
+    if (args.initialMembers && args.initialMembers.length > 0) {
+      const seenUserIds = new Set<string>([args.createdById]);
+      let memberCount = 1;
+
+      for (const item of args.initialMembers) {
+        if (memberCount >= maxMembers) break;
+        if (seenUserIds.has(item.userId)) continue;
+        seenUserIds.add(item.userId);
+
+        const user = await ctx.db.get(item.userId);
+        if (!user) continue;
+
+        await ctx.db.insert("circleMembers", {
+          circleId,
+          userId: item.userId,
+          role: "MEMBER",
+          displayRole: normalizeDisplayRole(item.displayRole),
+          joinedAt: now,
+        });
+        memberCount += 1;
+      }
+    }
 
     return await ctx.db.get(circleId);
   },
@@ -122,6 +162,7 @@ export const getCircleDetails = query({
           avatarUrl: u.avatarUrl,
           status: u.status,
           role: m.role,
+          displayRole: m.displayRole || "",
           joinedAt: m.joinedAt,
         });
       }
@@ -129,6 +170,9 @@ export const getCircleDetails = query({
 
     return {
       ...circle,
+      createdById: circle.createdById,
+      onlyAdminsCanMessage: circle.onlyAdminsCanMessage === true,
+      onlyAdminsCanEditInfo: circle.onlyAdminsCanEditInfo === true,
       members,
       memberCount: members.length,
       isMember,
@@ -144,6 +188,9 @@ export const updateCircleTopic = mutation({
     pinnedTopic: v.string(),
   },
   handler: async (ctx, args) => {
+    const circle = await ctx.db.get(args.circleId);
+    if (!circle) throw new Error("Circle not found");
+
     // Verify membership
     const member = await ctx.db
       .query("circleMembers")
@@ -153,6 +200,9 @@ export const updateCircleTopic = mutation({
       .first();
 
     if (!member) throw new Error("Must be a circle member to update the topic");
+    if (circle.onlyAdminsCanEditInfo === true && member.role !== "ADMIN") {
+      throw new Error("Only circle admins can edit circle info");
+    }
 
     await ctx.db.patch(args.circleId, {
       pinnedTopic: args.pinnedTopic.trim(),
@@ -167,6 +217,7 @@ export const addCircleMember = mutation({
     circleId: v.id("circles"),
     adminId: v.id("users"),
     targetUserId: v.id("users"),
+    displayRole: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const circle = await ctx.db.get(args.circleId);
@@ -209,6 +260,7 @@ export const addCircleMember = mutation({
       circleId: args.circleId,
       userId: args.targetUserId,
       role: "MEMBER",
+      displayRole: normalizeDisplayRole(args.displayRole),
       joinedAt: Date.now(),
     });
 
@@ -223,6 +275,9 @@ export const removeCircleMember = mutation({
     targetUserId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    const circle = await ctx.db.get(args.circleId);
+    if (!circle) throw new Error("Circle not found");
+
     const admin = await ctx.db
       .query("circleMembers")
       .withIndex("by_circle_user", (q) =>
@@ -232,6 +287,10 @@ export const removeCircleMember = mutation({
 
     if (!admin || admin.role !== "ADMIN") {
       throw new Error("Only circle admins can remove members");
+    }
+
+    if (args.targetUserId === circle.createdById) {
+      throw new Error("The circle creator cannot be removed");
     }
 
     const target = await ctx.db
@@ -265,14 +324,16 @@ export const leaveCircle = mutation({
     if (member) {
       await ctx.db.delete(member._id);
 
-      // If leaving member was ADMIN, promote next member to ADMIN so circle is not orphaned
+      // If leaving member was ADMIN, only promote if zero other ADMINs remain
       if (member.role === "ADMIN") {
-        const nextMember = await ctx.db
+        const remaining = await ctx.db
           .query("circleMembers")
           .withIndex("by_circle", (q) => q.eq("circleId", args.circleId))
-          .first();
-        if (nextMember) {
-          await ctx.db.patch(nextMember._id, { role: "ADMIN" });
+          .collect();
+        const hasAdmin = remaining.some((m) => m.role === "ADMIN");
+        if (!hasAdmin && remaining.length > 0) {
+          remaining.sort((a, b) => a.joinedAt - b.joinedAt);
+          await ctx.db.patch(remaining[0]._id, { role: "ADMIN" });
         }
       }
     }
@@ -299,6 +360,9 @@ export const sendCircleMessage = mutation({
     match_id: v.optional(v.id("game_matches")),
   },
   handler: async (ctx, args) => {
+    const circle = await ctx.db.get(args.circleId);
+    if (!circle) throw new Error("Circle not found");
+
     // Verify membership
     const member = await ctx.db
       .query("circleMembers")
@@ -308,6 +372,10 @@ export const sendCircleMessage = mutation({
       .first();
 
     if (!member) throw new Error("You must be a circle member to send messages");
+
+    if (circle.onlyAdminsCanMessage && member.role !== "ADMIN") {
+      throw new Error("Only circle admins can send messages");
+    }
 
     const messageId = await ctx.db.insert("circleMessages", {
       circleId: args.circleId,
@@ -343,6 +411,12 @@ export const listCircleMessages = query({
   handler: async (ctx, args) => {
     if (!args.circleId) return [];
 
+    const memberDocs = await ctx.db
+      .query("circleMembers")
+      .withIndex("by_circle", (q) => q.eq("circleId", args.circleId!))
+      .collect();
+    const memberMap = new Map(memberDocs.map((m) => [m.userId, m]));
+
     const messages = await ctx.db
       .query("circleMessages")
       .withIndex("by_circle", (q) => q.eq("circleId", args.circleId!))
@@ -353,6 +427,7 @@ export const listCircleMessages = query({
     for (const m of messages) {
       // Sender info
       const sender = await ctx.db.get(m.senderId);
+      const member = memberMap.get(m.senderId);
 
       // Reply snippet
       let replySnippet = null;
@@ -395,6 +470,8 @@ export const listCircleMessages = query({
         ...m,
         senderDisplayName: sender?.displayName || "User",
         senderAvatarUrl: sender?.avatarUrl,
+        senderDisplayRole: member?.displayRole || null,
+        senderCircleRole: member?.role || "MEMBER",
         replySnippet,
         reactions,
       });
@@ -466,8 +543,18 @@ export const deleteCircleMessage = mutation({
   handler: async (ctx, args) => {
     const msg = await ctx.db.get(args.messageId);
     if (!msg) throw new Error("Message not found");
+
     if (msg.senderId !== args.userId) {
-      throw new Error("You can only delete your own messages");
+      const membership = await ctx.db
+        .query("circleMembers")
+        .withIndex("by_circle_user", (q) =>
+          q.eq("circleId", msg.circleId).eq("userId", args.userId)
+        )
+        .first();
+
+      if (!membership || membership.role !== "ADMIN") {
+        throw new Error("You can only delete your own messages unless you are a circle admin");
+      }
     }
 
     await ctx.db.patch(args.messageId, {
@@ -479,5 +566,180 @@ export const deleteCircleMessage = mutation({
     });
 
     return await ctx.db.get(args.messageId);
+  },
+});
+
+export const updateMemberDisplayRole = mutation({
+  args: {
+    circleId: v.id("circles"),
+    requesterId: v.id("users"),
+    targetUserId: v.id("users"),
+    displayRole: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const circle = await ctx.db.get(args.circleId);
+    if (!circle) throw new Error("Circle not found");
+
+    const requester = await ctx.db
+      .query("circleMembers")
+      .withIndex("by_circle_user", (q) =>
+        q.eq("circleId", args.circleId).eq("userId", args.requesterId)
+      )
+      .first();
+
+    if (!requester) {
+      throw new Error("You must be a circle member to update display roles");
+    }
+
+    const target = await ctx.db
+      .query("circleMembers")
+      .withIndex("by_circle_user", (q) =>
+        q.eq("circleId", args.circleId).eq("userId", args.targetUserId)
+      )
+      .first();
+
+    if (!target) {
+      throw new Error("Target user is not a member of this circle");
+    }
+
+    const isSelfAllowed =
+      args.requesterId === args.targetUserId && circle.onlyAdminsCanEditInfo !== true;
+    if (requester.role !== "ADMIN" && !isSelfAllowed) {
+      throw new Error("Only circle admins can update this display role");
+    }
+
+    await ctx.db.patch(target._id, {
+      displayRole: normalizeDisplayRole(args.displayRole),
+    });
+
+    return { success: true };
+  },
+});
+
+export const setMemberAdminRole = mutation({
+  args: {
+    circleId: v.id("circles"),
+    adminId: v.id("users"),
+    targetUserId: v.id("users"),
+    role: v.union(v.literal("ADMIN"), v.literal("MEMBER")),
+  },
+  handler: async (ctx, args) => {
+    const circle = await ctx.db.get(args.circleId);
+    if (!circle) throw new Error("Circle not found");
+
+    const admin = await ctx.db
+      .query("circleMembers")
+      .withIndex("by_circle_user", (q) =>
+        q.eq("circleId", args.circleId).eq("userId", args.adminId)
+      )
+      .first();
+
+    if (!admin || admin.role !== "ADMIN") {
+      throw new Error("Only circle admins can change member admin roles");
+    }
+
+    const target = await ctx.db
+      .query("circleMembers")
+      .withIndex("by_circle_user", (q) =>
+        q.eq("circleId", args.circleId).eq("userId", args.targetUserId)
+      )
+      .first();
+
+    if (!target) {
+      throw new Error("Target user is not a member of this circle");
+    }
+
+    if (args.role === "MEMBER") {
+      if (args.targetUserId === circle.createdById) {
+        throw new Error("The circle creator must remain an admin");
+      }
+
+      if (target.role === "ADMIN") {
+        const allMembers = await ctx.db
+          .query("circleMembers")
+          .withIndex("by_circle", (q) => q.eq("circleId", args.circleId))
+          .collect();
+        const adminCount = allMembers.filter((m) => m.role === "ADMIN").length;
+        if (adminCount <= 1) {
+          throw new Error("Cannot demote the last remaining admin");
+        }
+      }
+    }
+
+    await ctx.db.patch(target._id, { role: args.role });
+    return { success: true };
+  },
+});
+
+export const updateCircleSettings = mutation({
+  args: {
+    circleId: v.id("circles"),
+    requesterId: v.id("users"),
+    name: v.optional(v.string()),
+    description: v.optional(v.string()),
+    pinnedTopic: v.optional(v.string()),
+    onlyAdminsCanMessage: v.optional(v.boolean()),
+    onlyAdminsCanEditInfo: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const circle = await ctx.db.get(args.circleId);
+    if (!circle) throw new Error("Circle not found");
+
+    const requester = await ctx.db
+      .query("circleMembers")
+      .withIndex("by_circle_user", (q) =>
+        q.eq("circleId", args.circleId).eq("userId", args.requesterId)
+      )
+      .first();
+
+    if (!requester) {
+      throw new Error("You must be a circle member to update settings");
+    }
+
+    const changingAdminPermissions =
+      args.onlyAdminsCanMessage !== undefined || args.onlyAdminsCanEditInfo !== undefined;
+    if (changingAdminPermissions && requester.role !== "ADMIN") {
+      throw new Error("Only circle admins can change permission settings");
+    }
+
+    const changingInfo =
+      args.name !== undefined ||
+      args.description !== undefined ||
+      args.pinnedTopic !== undefined;
+    if (changingInfo && circle.onlyAdminsCanEditInfo === true && requester.role !== "ADMIN") {
+      throw new Error("Only circle admins can edit circle info");
+    }
+
+    const patch: Partial<{
+      name: string;
+      description: string;
+      pinnedTopic: string;
+      onlyAdminsCanMessage: boolean;
+      onlyAdminsCanEditInfo: boolean;
+    }> = {};
+
+    if (args.name !== undefined) {
+      const cleanName = args.name.trim();
+      if (!cleanName) throw new Error("Circle name cannot be empty");
+      patch.name = cleanName;
+    }
+    if (args.description !== undefined) {
+      patch.description = args.description.trim();
+    }
+    if (args.pinnedTopic !== undefined) {
+      patch.pinnedTopic = args.pinnedTopic.trim();
+    }
+    if (args.onlyAdminsCanMessage !== undefined) {
+      patch.onlyAdminsCanMessage = args.onlyAdminsCanMessage;
+    }
+    if (args.onlyAdminsCanEditInfo !== undefined) {
+      patch.onlyAdminsCanEditInfo = args.onlyAdminsCanEditInfo;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await ctx.db.patch(args.circleId, patch);
+    }
+
+    return await ctx.db.get(args.circleId);
   },
 });
