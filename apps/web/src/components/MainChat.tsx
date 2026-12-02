@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { UserProfile, MessageDto, MAX_FILE_SIZE_BYTES } from '@chatso/shared';
 import { useAuth } from '../hooks/useAuth.js';
 import { StatusTicks } from './StatusTicks.js';
@@ -39,6 +39,7 @@ import {
   Image as ImageIcon,
   MoreVertical,
   User,
+  ChevronDown,
 } from 'lucide-react';
 import { MarkdownText, isEmojiOnlyMessage } from './MarkdownText.js';
 import { VoiceNotePlayer } from './VoiceNotePlayer.js';
@@ -68,6 +69,7 @@ interface MainChatProps {
   initiatorId?: string;
   isSelfVault?: boolean;
   pinnedMessageId?: string;
+  initialUnreadCount?: number;
   messages: MessageDto[];
   isPeerTyping: boolean;
   onSendMessage: (params: {
@@ -93,6 +95,7 @@ export const MainChat: React.FC<MainChatProps> = ({
   initiatorId,
   isSelfVault = false,
   pinnedMessageId,
+  initialUnreadCount = 0,
   messages,
   isPeerTyping,
   onSendMessage,
@@ -247,7 +250,12 @@ export const MainChat: React.FC<MainChatProps> = ({
   const [previewImageModal, setPreviewImageModal] = useState<string | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const unreadBannerRef = useRef<HTMLDivElement>(null);
+  const contentWrapperRef = useRef<HTMLDivElement>(null);
   const hasInitialPositionedRef = useRef(false);
+  const hasCapturedUnreadRef = useRef(false);
+  const userInteractedScrollRef = useRef(false);
+  const settleUntilRef = useRef(0);
   const prevLastMsgIdRef = useRef<string | null>(null);
   const prevChatKeyRef = useRef<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -256,6 +264,9 @@ export const MainChat: React.FC<MainChatProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const copiedToastTimerRef = useRef<number | null>(null);
   const messageRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [unreadDivider, setUnreadDivider] = useState<{ firstUnreadId: string; count: number } | null>(null);
+  const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
+  const [newMessagesBelowCount, setNewMessagesBelowCount] = useState(0);
 
   useEffect(() => {
     return () => {
@@ -300,30 +311,120 @@ export const MainChat: React.FC<MainChatProps> = ({
     return msg.content || 'Message';
   };
 
-  // Instant bottom-anchored chat opening & smart auto-scroll on new messages
+  // Filter out older trailing game turns so the chat interface stays clean
+  const visibleMessages = useMemo(() => {
+    const latestMessageIdByMatchId = new Map<string, string>();
+    for (const m of messages) {
+      if (m.matchId) {
+        latestMessageIdByMatchId.set(m.matchId, m.id);
+      }
+    }
+    return messages.filter((m) => {
+      if (m.messageType === 'game_turn' || m.matchId) {
+        return latestMessageIdByMatchId.get(m.matchId!) === m.id;
+      }
+      return true;
+    });
+  }, [messages]);
+
+  const snapToTarget = (container: HTMLDivElement) => {
+    if (unreadBannerRef.current) {
+      container.scrollTop = Math.max(0, unreadBannerRef.current.offsetTop - 20);
+    } else {
+      container.scrollTop = container.scrollHeight;
+    }
+    const dist = container.scrollHeight - container.scrollTop - container.clientHeight;
+    setShowScrollBottomBtn(dist > 220);
+  };
+
+  const handleFeedScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottomBtn(dist > 220);
+    if (dist <= 80) {
+      setNewMessagesBelowCount(0);
+    }
+  };
+
+  const handleJumpToBottom = () => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    userInteractedScrollRef.current = true;
+    setNewMessagesBelowCount(0);
+    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+  };
+
+  // Instant first-unread OR very-bottom chat opening & smart auto-scroll on new messages
   useLayoutEffect(() => {
-    if (prevChatKeyRef.current !== peer.id) {
+    const isNewChat = prevChatKeyRef.current !== peer.id;
+    if (isNewChat) {
       prevChatKeyRef.current = peer.id;
       hasInitialPositionedRef.current = false;
+      hasCapturedUnreadRef.current = false;
+      userInteractedScrollRef.current = false;
+      settleUntilRef.current = 0;
       prevLastMsgIdRef.current = null;
+      setShowScrollBottomBtn(false);
+      setNewMessagesBelowCount(0);
       setIsOptionsMenuOpen(false);
+      if (visibleMessages.length === 0) {
+        setUnreadDivider(null);
+        return;
+      }
     }
 
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+    // Snapshot unread divider once per chat visit as soon as messages arrive
+    if (visibleMessages.length > 0 && !hasCapturedUnreadRef.current) {
+      hasCapturedUnreadRef.current = true;
+      const unreadIncoming = visibleMessages.filter(
+        (m) => m.senderId !== currentUser?.id && m.status !== 'READ'
+      );
+      let nextDivider: { firstUnreadId: string; count: number } | null = null;
+
+      if (unreadIncoming.length > 0) {
+        const firstId = unreadIncoming[0].id || unreadIncoming[0].clientMessageId || '';
+        if (firstId) {
+          nextDivider = { firstUnreadId: firstId, count: unreadIncoming.length };
+        }
+      } else if (initialUnreadCount > 0) {
+        const incoming = visibleMessages.filter((m) => m.senderId !== currentUser?.id);
+        if (incoming.length > 0) {
+          const slice = incoming.slice(-initialUnreadCount);
+          const firstId = slice[0].id || slice[0].clientMessageId || '';
+          if (firstId) {
+            nextDivider = { firstUnreadId: firstId, count: slice.length };
+          }
+        }
+      }
+
+      if (nextDivider) {
+        setUnreadDivider(nextDivider);
+        if (unreadDivider?.firstUnreadId !== nextDivider.firstUnreadId) {
+          return;
+        }
+      } else if (unreadDivider !== null) {
+        setUnreadDivider(null);
+        return;
+      }
+    }
+
+    const lastMsg = visibleMessages.length > 0 ? visibleMessages[visibleMessages.length - 1] : null;
     const lastMsgId = lastMsg ? (lastMsg.id || lastMsg.clientMessageId || null) : null;
 
-    if (messages.length > 0 && !hasInitialPositionedRef.current) {
-      container.scrollTop = container.scrollHeight;
-      requestAnimationFrame(() => {
-        if (scrollContainerRef.current) {
-          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
-        }
-      });
+    if (visibleMessages.length > 0 && !hasInitialPositionedRef.current && hasCapturedUnreadRef.current) {
+      snapToTarget(container);
       hasInitialPositionedRef.current = true;
       prevLastMsgIdRef.current = lastMsgId;
+      settleUntilRef.current = Date.now() + 650;
+      requestAnimationFrame(() => {
+        if (!userInteractedScrollRef.current && scrollContainerRef.current) {
+          snapToTarget(scrollContainerRef.current);
+        }
+      });
       return;
     }
 
@@ -333,9 +434,32 @@ export const MainChat: React.FC<MainChatProps> = ({
         container.scrollHeight - container.scrollTop - container.clientHeight;
       if (lastMsg.senderId === currentUser?.id || distanceFromBottom < 220) {
         container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      } else {
+        setNewMessagesBelowCount((c) => c + 1);
       }
     }
-  }, [peer.id, messages, currentUser?.id]);
+  }, [peer.id, visibleMessages, unreadDivider, currentUser?.id, initialUnreadCount]);
+
+  // ResizeObserver settle guard: keeps chat pinned to target while images/emojis finish loading
+  useEffect(() => {
+    const wrapper = contentWrapperRef.current;
+    if (!wrapper || typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => {
+      const container = scrollContainerRef.current;
+      if (
+        container &&
+        hasInitialPositionedRef.current &&
+        !userInteractedScrollRef.current &&
+        Date.now() < settleUntilRef.current
+      ) {
+        snapToTarget(container);
+      }
+    });
+
+    observer.observe(wrapper);
+    return () => observer.disconnect();
+  }, []);
 
   // Auto-scroll on typing indicator or active upload only if already near bottom
   useEffect(() => {
@@ -375,6 +499,8 @@ export const MainChat: React.FC<MainChatProps> = ({
       setInputText('');
       setReplyingTo(null);
       setIsEmojiPickerOpen(false);
+      setUnreadDivider(null);
+      setNewMessagesBelowCount(0);
       if (currentUser?.sendTypingIndicators !== false) {
         onSendTyping(false);
       }
@@ -393,6 +519,8 @@ export const MainChat: React.FC<MainChatProps> = ({
     });
     setReplyingTo(null);
     setIsEmojiPickerOpen(false);
+    setUnreadDivider(null);
+    setNewMessagesBelowCount(0);
   };
 
   // Editing message handlers
@@ -1035,10 +1163,19 @@ export const MainChat: React.FC<MainChatProps> = ({
       )}
 
       {/* Message Feed */}
-      <div
-        ref={scrollContainerRef}
-        className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-3"
-      >
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={scrollContainerRef}
+          onWheel={() => {
+            userInteractedScrollRef.current = true;
+          }}
+          onTouchStart={() => {
+            userInteractedScrollRef.current = true;
+          }}
+          onScroll={handleFeedScroll}
+          className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6"
+        >
+          <div ref={contentWrapperRef} className={messages.length === 0 ? 'h-full' : 'space-y-3'}>
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center dark:text-slate-500 text-slate-400">
             <div className="w-12 h-12 rounded-2xl dark:bg-white/5 bg-slate-100 border dark:border-white/10 border-slate-200 flex items-center justify-center mb-3">
@@ -1053,24 +1190,8 @@ export const MainChat: React.FC<MainChatProps> = ({
                 : 'Send a quiet message, share a file, or send a voice note.'}
             </p>
           </div>
-        ) : (() => {
-          // Identify latest message for each game match
-          const latestMessageIdByMatchId = new Map<string, string>();
-          for (const m of messages) {
-            if (m.matchId) {
-              latestMessageIdByMatchId.set(m.matchId, m.id);
-            }
-          }
-
-          // Filter out older trailing game turns so the chat interface stays clean
-          const visibleMessages = messages.filter((m) => {
-            if (m.messageType === 'game_turn' || m.matchId) {
-              return latestMessageIdByMatchId.get(m.matchId!) === m.id;
-            }
-            return true;
-          });
-
-          return visibleMessages.map((msg, index) => {
+        ) : (
+          visibleMessages.map((msg, index) => {
             const isMe = msg.senderId === currentUser?.id;
             const isSticker = !msg.isDeleted && isStickerMessage(msg);
             const isImage = !isSticker && msg.attachmentMime?.startsWith('image/');
@@ -1086,16 +1207,28 @@ export const MainChat: React.FC<MainChatProps> = ({
             const isBorderlessMedia = isSticker || isJumboEmoji;
             const isMissed = msg.content?.toLowerCase().includes('missed');
             const isDeclined = msg.content?.toLowerCase().includes('declined');
+            const msgKey = msg.id || msg.clientMessageId;
 
             // Date divider check (calculated across visible messages only)
             const prevMsg = visibleMessages[index - 1];
             const showDateDivider =
               !prevMsg || getDateLabel(msg.createdAt) !== getDateLabel(prevMsg.createdAt);
 
+            const unreadBannerNode =
+              unreadDivider && unreadDivider.firstUnreadId === msgKey ? (
+                <div ref={unreadBannerRef} className="flex items-center gap-3 my-3 px-2 select-none">
+                  <div className="flex-1 h-px bg-gradient-to-r from-transparent via-indigo-500/40 to-indigo-500/40" />
+                  <span className="px-3.5 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-indigo-500/15 dark:bg-indigo-500/25 text-indigo-700 dark:text-indigo-200 border border-indigo-500/30 shadow-xs backdrop-blur-sm">
+                    {unreadDivider.count === 1 ? '1 Unread Message' : `${unreadDivider.count} Unread Messages`}
+                  </span>
+                  <div className="flex-1 h-px bg-gradient-to-l from-transparent via-indigo-500/40 to-indigo-500/40" />
+                </div>
+              ) : null;
+
             // iMessage GamePigeon Card (Only the current active turn is displayed)
             if (msg.messageType === 'game_turn' || msg.matchId) {
               return (
-                <React.Fragment key={msg.id || msg.clientMessageId}>
+                <React.Fragment key={msgKey}>
                   {showDateDivider && (
                     <div className="flex items-center justify-center my-4">
                       <span className="px-3 py-1 rounded-full dark:bg-[#18181b] bg-white border dark:border-white/10 border-slate-200 text-[10px] font-semibold tracking-wider uppercase dark:text-slate-400 text-slate-500 shadow-xs">
@@ -1103,6 +1236,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                       </span>
                     </div>
                   )}
+                  {unreadBannerNode}
 
                   <div className={`flex flex-col my-1.5 ${isMe ? 'items-end' : 'items-start'}`}>
                     <GameMessageCard
@@ -1135,7 +1269,7 @@ export const MainChat: React.FC<MainChatProps> = ({
 
             if (isCallLog) {
               return (
-                <React.Fragment key={msg.id || msg.clientMessageId}>
+                <React.Fragment key={msgKey}>
                   {showDateDivider && (
                     <div className="flex items-center justify-center my-4">
                       <span className="px-3 py-1 rounded-full dark:bg-[#18181b] bg-white border dark:border-white/10 border-slate-200 text-[10px] font-semibold tracking-wider uppercase dark:text-slate-400 text-slate-500 shadow-xs">
@@ -1143,6 +1277,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                       </span>
                     </div>
                   )}
+                  {unreadBannerNode}
 
                   <div className={`flex flex-col my-1.5 ${isMe ? 'items-end' : 'items-start'}`}>
                     <div className="flex items-center gap-3 p-3 rounded-2xl dark:bg-[#18181b] bg-white border dark:border-white/10 border-slate-200 shadow-md max-w-[85%] sm:max-w-[75%] transition-all">
@@ -1213,7 +1348,7 @@ export const MainChat: React.FC<MainChatProps> = ({
             }
 
             return (
-              <React.Fragment key={msg.id || msg.clientMessageId}>
+              <React.Fragment key={msgKey}>
                 {/* Date Divider Pill */}
                 {showDateDivider && (
                   <div className="flex items-center justify-center my-4">
@@ -1222,6 +1357,7 @@ export const MainChat: React.FC<MainChatProps> = ({
                     </span>
                   </div>
                 )}
+                {unreadBannerNode}
 
                 <div
                   ref={(el) => {
@@ -1517,8 +1653,8 @@ export const MainChat: React.FC<MainChatProps> = ({
                 </div>
               </React.Fragment>
             );
-          });
-        })()}
+          })
+        )}
 
         {/* Live Typing Indicator */}
         {isPeerTyping && (
@@ -1534,6 +1670,26 @@ export const MainChat: React.FC<MainChatProps> = ({
         )}
 
         <div ref={messagesEndRef} />
+          </div>
+        </div>
+
+        {/* Floating Jump-to-Bottom Button */}
+        {showScrollBottomBtn && (
+          <button
+            type="button"
+            onClick={handleJumpToBottom}
+            aria-label="Jump to bottom"
+            title="Jump to latest messages"
+            className="absolute bottom-4 right-4 z-20 w-10 h-10 rounded-full dark:bg-[#18181b]/95 bg-white/95 dark:text-slate-200 text-slate-700 border dark:border-white/15 border-slate-200/90 shadow-lg backdrop-blur-md flex items-center justify-center hover:scale-105 active:scale-95 dark:hover:bg-[#27272a] hover:bg-slate-50 transition-all cursor-pointer"
+          >
+            <ChevronDown className="w-5 h-5" />
+            {newMessagesBelowCount > 0 && (
+              <span className="absolute -top-2 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shadow-md ring-2 dark:ring-[#09090b] ring-white tabular-nums">
+                {newMessagesBelowCount > 99 ? '99+' : newMessagesBelowCount}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Editing Message Banner */}

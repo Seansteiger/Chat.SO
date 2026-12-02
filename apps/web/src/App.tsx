@@ -19,7 +19,7 @@ import { ThemeProvider } from './hooks/useTheme.js';
 import { offlineStore } from './services/offlineStore.js';
 import { initOfflineSync, isNetworkOnline } from './services/offlineSync.js';
 import { messageMemoryCache } from './services/messageMemoryCache.js';
-import { isCircleUnread, markCircleRead, useCircleReadVersion } from './services/circleReadState.js';
+import { captureCircleEntryReadAt, isCircleUnread, markCircleRead, useCircleReadVersion } from './services/circleReadState.js';
 
 export const AppContent: React.FC = () => {
   const { user: currentUser, isAuthenticated, isLoading } = useAuth();
@@ -49,11 +49,15 @@ export const AppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'chats' | 'circles' | 'requests' | 'calls' | 'settings'>('chats');
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [myCircles, setMyCircles] = useState<any[]>([]);
+  const [entryUnreadState, setEntryUnreadState] = useState<{ peerId: string; count: number } | null>(null);
   useCircleReadVersion();
   const [isOnline, setIsOnline] = useState<boolean>(() => isNetworkOnline());
   const notifiedMsgIdsRef = useRef<Set<string>>(new Set());
   const isInitialSummariesLoadRef = useRef(true);
   const lastMessageMapRef = useRef<Record<string, any>>({});
+  const unreadMapRef = useRef<Record<string, number>>({});
+  const prewarmedConvLastMsgRef = useRef<Record<string, string>>({});
+  const prewarmedCircleRef = useRef<Set<string>>(new Set());
   const selectedUserRef = useRef<UserProfile | null>(null);
   const usersRef = useRef<UserProfile[]>([]);
   const prevPeerIdRef = useRef<string | null>(null);
@@ -63,6 +67,15 @@ export const AppContent: React.FC = () => {
   useEffect(() => {
     lastMessageMapRef.current = lastMessageMap;
   }, [lastMessageMap]);
+
+  useEffect(() => {
+    unreadMapRef.current = unreadMap;
+  }, [unreadMap]);
+
+  useEffect(() => {
+    prewarmedConvLastMsgRef.current = {};
+    prewarmedCircleRef.current.clear();
+  }, [currentUser?.id]);
 
   useEffect(() => {
     selectedUserRef.current = selectedUser;
@@ -141,21 +154,94 @@ export const AppContent: React.FC = () => {
     (circle) => circle._id !== selectedCircleId && isCircleUnread(circle, currentUser?.id)
   ).length;
 
-  // Watch Circles for real unread badge count
+  // Watch Circles for real unread badge count and pre-warm top 5 circles
   useEffect(() => {
-    if (!currentUser?.id) {
+    const uid = currentUser?.id;
+    if (!uid) {
       setMyCircles([]);
       return;
     }
-    const cachedCircles = offlineStore.getCircles(currentUser.id);
+
+    let cancelled = false;
+    let circlePrewarmTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleCirclesPrewarm = (circlesList: any[]) => {
+      const topCircles = circlesList.filter((c) => c?._id).slice(0, 5);
+      if (topCircles.length === 0) return;
+
+      if (circlePrewarmTimer) clearTimeout(circlePrewarmTimer);
+      circlePrewarmTimer = setTimeout(() => {
+        circlePrewarmTimer = null;
+        void (async () => {
+          // 1. Hydrate IndexedDB circle details & messages into synchronous RAM
+          for (const c of topCircles) {
+            if (cancelled) return;
+            const cid = c._id as string;
+            if (!messageMemoryCache.getCircleDetails(cid)) {
+              const cachedDetails = await offlineStore.getCircleDetails(cid);
+              if (!cancelled && cachedDetails) {
+                messageMemoryCache.setCircleDetails(cid, cachedDetails);
+              }
+            }
+            if (!messageMemoryCache.getCircleMessages(cid)) {
+              const cachedMsgs = await offlineStore.getMessages(`circle:${cid}`);
+              if (!cancelled && cachedMsgs.length > 0) {
+                messageMemoryCache.setCircleMessages(cid, cachedMsgs);
+              }
+            }
+          }
+
+          if (cancelled || !isNetworkOnline()) return;
+
+          // 2. Silently prefetch details & messages for circles not yet warmed this session
+          const toFetch = topCircles.filter((c) => !prewarmedCircleRef.current.has(c._id));
+          for (let i = 0; i < toFetch.length; i += 3) {
+            if (cancelled || !isNetworkOnline()) break;
+            const batch = toFetch.slice(i, i + 3);
+            await Promise.all(
+              batch.map(async (c) => {
+                const cid = c._id as string;
+                try {
+                  const [details, msgs] = await Promise.all([
+                    convex.query(convexApi.circles.getCircleDetails, {
+                      circleId: cid as any,
+                      currentUserId: uid as any,
+                    }),
+                    convex.query(convexApi.circles.listCircleMessages, {
+                      circleId: cid as any,
+                      currentUserId: uid as any,
+                    }),
+                  ]);
+                  if (cancelled) return;
+                  if (details) {
+                    messageMemoryCache.setCircleDetails(cid, details);
+                    void offlineStore.saveCircleDetails(cid, details);
+                  }
+                  if (Array.isArray(msgs)) {
+                    messageMemoryCache.setCircleMessages(cid, msgs);
+                    void offlineStore.saveMessages(`circle:${cid}`, msgs);
+                  }
+                  prewarmedCircleRef.current.add(cid);
+                } catch {
+                  // Background circle prewarm failures are non-blocking
+                }
+              })
+            );
+          }
+        })();
+      }, 50);
+    };
+
+    const cachedCircles = offlineStore.getCircles(uid);
     if (cachedCircles.length > 0) {
       setMyCircles((prev) => (prev.length > 0 ? prev : cachedCircles));
+      scheduleCirclesPrewarm(cachedCircles);
     }
 
     let unsub: (() => void) | null = null;
     try {
       const watch = (convex as any).watchQuery(convexApi.circles.listMyCircles, {
-        userId: currentUser.id as any,
+        userId: uid as any,
       });
       unsub = watch.onUpdate(() => {
         const res = watch.localQueryResult();
@@ -164,7 +250,8 @@ export const AppContent: React.FC = () => {
             setMyCircles(res);
           }
           if (res.length > 0) {
-            offlineStore.saveCircles(currentUser.id, res);
+            offlineStore.saveCircles(uid, res);
+            scheduleCirclesPrewarm(res);
           }
         }
       });
@@ -172,6 +259,8 @@ export const AppContent: React.FC = () => {
       console.warn('Circles nav watch error:', err);
     }
     return () => {
+      cancelled = true;
+      if (circlePrewarmTimer) clearTimeout(circlePrewarmTimer);
       if (unsub) unsub();
     };
   }, [currentUser?.id]);
@@ -183,10 +272,37 @@ export const AppContent: React.FC = () => {
     }
   }, [selectedCircleId, myCircles]);
 
-  // Synchronize browser history and handle hardware/browser Back button
-  const handleSelectUser = useCallback((u: UserProfile | null) => {
+  const hydrateUserSelectionSync = useCallback((u: UserProfile | null) => {
+    if (u) {
+      const uid = currentUser?.id;
+      const expectedUnread = unreadMapRef.current[u.id] || 0;
+      setEntryUnreadState({ peerId: u.id, count: expectedUnread });
+      if (uid) {
+        const cacheKey = `peer:${uid}:${u.id}`;
+        const memMsgs = messageMemoryCache.getDmMessages(cacheKey);
+        const memConv = messageMemoryCache.getDmConvInfo(cacheKey);
+        setMessages(memMsgs || []);
+        setActiveConvInfo(memConv || {});
+      } else {
+        setMessages([]);
+        setActiveConvInfo({});
+      }
+      if (unreadMapRef.current[u.id]) {
+        unreadMapRef.current = { ...unreadMapRef.current, [u.id]: 0 };
+        setUnreadMap((prev) => (prev[u.id] ? { ...prev, [u.id]: 0 } : prev));
+      }
+    } else {
+      setEntryUnreadState(null);
+      setMessages([]);
+      setActiveConvInfo({});
+    }
     setSelectedCircleId(null);
     setSelectedUser(u);
+  }, [currentUser?.id]);
+
+  // Synchronize browser history and handle hardware/browser Back button
+  const handleSelectUser = useCallback((u: UserProfile | null) => {
+    hydrateUserSelectionSync(u);
     if (u) {
       void NotificationService.dismissNotificationsForChat(u.id);
       setUsers((prev) => {
@@ -203,7 +319,7 @@ export const AppContent: React.FC = () => {
         window.history.back();
       }
     }
-  }, []);
+  }, [hydrateUserSelectionSync]);
 
   // Auto-dismiss notifications whenever an active chat is open
   useEffect(() => {
@@ -252,13 +368,16 @@ export const AppContent: React.FC = () => {
 
   const handleSelectCircle = useCallback((circleId: string | null) => {
     setSelectedUser(null);
-    setSelectedCircleId(circleId);
+    setEntryUnreadState(null);
     if (circleId) {
+      captureCircleEntryReadAt(circleId);
       markCircleRead(circleId, Date.now());
+      setSelectedCircleId(circleId);
       if (window.history.state?.circleId !== circleId) {
         window.history.pushState({ view: 'circle', circleId }, '', `#circle=${circleId}`);
       }
     } else {
+      setSelectedCircleId(null);
       if (window.history.state?.circleId || window.location.hash.startsWith('#circle')) {
         window.history.back();
       }
@@ -269,9 +388,9 @@ export const AppContent: React.FC = () => {
     if (window.history.state?.chatUserId || window.location.hash.startsWith('#chat')) {
       window.history.back();
     } else {
-      setSelectedUser(null);
+      hydrateUserSelectionSync(null);
     }
-  }, []);
+  }, [hydrateUserSelectionSync]);
 
   const handleOpenNotificationsPanel = useCallback(() => {
     window.history.pushState({ view: 'modal', modal: 'notifications' }, '', '#notifications');
@@ -308,16 +427,20 @@ export const AppContent: React.FC = () => {
 
       const state = event.state;
       if (state?.circleId) {
+        captureCircleEntryReadAt(state.circleId);
         markCircleRead(state.circleId, Date.now());
         setSelectedCircleId(state.circleId);
         setSelectedUser(null);
+        setEntryUnreadState(null);
       } else if (state?.chatUserId) {
-        setSelectedCircleId(null);
         const u = users.find((user) => user.id === state.chatUserId);
-        if (u) setSelectedUser(u);
+        if (u) {
+          hydrateUserSelectionSync(u);
+        } else {
+          setSelectedCircleId(null);
+        }
       } else {
-        setSelectedUser(null);
-        setSelectedCircleId(null);
+        hydrateUserSelectionSync(null);
       }
     };
 
@@ -325,7 +448,7 @@ export const AppContent: React.FC = () => {
     return () => {
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [isNotificationsPanelOpen, users]);
+  }, [isNotificationsPanelOpen, users, hydrateUserSelectionSync]);
 
   // Sync in-app notification center unread count
   useEffect(() => {
@@ -335,15 +458,18 @@ export const AppContent: React.FC = () => {
     return () => unsub();
   }, []);
 
-  // Watch conversation summaries
+  // Watch conversation summaries and pre-warm recent DM histories
   useEffect(() => {
-    if (!currentUser?.id) return;
+    const uid = currentUser?.id;
+    if (!uid) return;
 
+    let cancelled = false;
+    let prewarmTimer: ReturnType<typeof setTimeout> | null = null;
     let unsub: (() => void) | null = null;
     try {
       const watch = (convex as any).watchQuery(
         convexApi.messages.getUserChatSummaries,
-        { userId: currentUser.id }
+        { userId: uid }
       );
 
       unsub = watch.onUpdate(() => {
@@ -355,6 +481,21 @@ export const AppContent: React.FC = () => {
 
           summaries.forEach((s: any) => {
             if (s.otherUserId) {
+              if (s.conversationId) {
+                const dmCacheKey = `peer:${uid}:${s.otherUserId}`;
+                const existingConv = messageMemoryCache.getDmConvInfo(dmCacheKey);
+                const convInfo = {
+                  conversationId: s.conversationId,
+                  status: (s.status || 'ACCEPTED') as 'ACCEPTED' | 'PENDING' | 'DECLINED',
+                  initiatorId: s.initiatorId,
+                  initiatedBy: s.initiatorId,
+                  isSelfVault: !!s.isSelfVault,
+                  pinnedMessageId: existingConv?.pinnedMessageId,
+                };
+                messageMemoryCache.setDmConvInfo(dmCacheKey, convInfo);
+                void offlineStore.saveConversationInfo(uid, s.otherUserId, convInfo);
+              }
+
               const count = s.otherUserId === selectedUserRef.current?.id ? 0 : (s.unreadCount || 0);
               newUnreadMap[s.otherUserId] = count;
               totalUnread += count;
@@ -367,7 +508,7 @@ export const AppContent: React.FC = () => {
                 } else if (msgId && !notifiedMsgIdsRef.current.has(msgId)) {
                   notifiedMsgIdsRef.current.add(msgId);
                   // If from someone else and user is not currently in active chat
-                  if (s.lastMessage.senderId !== currentUser?.id) {
+                  if (s.lastMessage.senderId !== uid) {
                     const isLookingAtChat = typeof document !== 'undefined' && !document.hidden && selectedUserRef.current?.id === s.otherUserId;
                     if (!isLookingAtChat) {
                       const peerName = s.otherUser?.displayName || s.otherUser?.username || 'New Message';
@@ -377,7 +518,7 @@ export const AppContent: React.FC = () => {
                         tag: `chat-${s.otherUserId}`,
                         senderId: s.otherUserId,
                         conversationId: s.conversationId,
-                        targetUserId: currentUser?.id,
+                        targetUserId: uid,
                         messageId: msgId,
                         silent: isQuiet,
                         onClick: () => {
@@ -397,16 +538,77 @@ export const AppContent: React.FC = () => {
             isInitialSummariesLoadRef.current = false;
           }
 
+          unreadMapRef.current = newUnreadMap;
           setUnreadMap(newUnreadMap);
           setLastMessageMap(newLastMsgMap);
           NotificationService.updateBadge(totalUnread);
-          offlineStore.saveSummaries(currentUser.id, newUnreadMap, newLastMsgMap);
+          offlineStore.saveSummaries(uid, newUnreadMap, newLastMsgMap);
+
+          // Non-blocking background pre-warming of recent DM histories (IDB -> RAM, then top 8 via Convex)
+          const top10 = summaries.filter((s: any) => s.otherUserId && s.conversationId).slice(0, 10);
+          if (top10.length > 0) {
+            if (prewarmTimer) clearTimeout(prewarmTimer);
+            prewarmTimer = setTimeout(() => {
+              prewarmTimer = null;
+              void (async () => {
+                // 1. Hydrate RAM from IndexedDB for any top-10 conversation not yet in RAM
+                for (const s of top10) {
+                  if (cancelled) return;
+                  const dmCacheKey = `peer:${uid}:${s.otherUserId}`;
+                  if (!messageMemoryCache.getDmMessages(dmCacheKey)) {
+                    const peerMsgs = await offlineStore.getMessages(dmCacheKey);
+                    const convMsgs = peerMsgs.length > 0 ? [] : await offlineStore.getMessages(`conv:${s.conversationId}`);
+                    const cached = peerMsgs.length >= convMsgs.length ? peerMsgs : convMsgs;
+                    if (!cancelled && cached.length > 0 && !messageMemoryCache.getDmMessages(dmCacheKey)) {
+                      messageMemoryCache.setDmMessages(dmCacheKey, cached);
+                    }
+                  }
+                }
+
+                if (cancelled || !isNetworkOnline()) return;
+
+                // 2. Fetch fresh messages in small batches of 3 for top 8 changed/unwarmed conversations
+                const top8 = top10.slice(0, 8).filter((s: any) => {
+                  const lastKey = s.lastMessage?.id || 'empty';
+                  return (
+                    s.otherUserId !== selectedUserRef.current?.id &&
+                    prewarmedConvLastMsgRef.current[s.conversationId] !== lastKey
+                  );
+                });
+
+                for (let i = 0; i < top8.length; i += 3) {
+                  if (cancelled || !isNetworkOnline()) break;
+                  const batch = top8.slice(i, i + 3);
+                  await Promise.all(
+                    batch.map(async (s: any) => {
+                      const lastKey = s.lastMessage?.id || 'empty';
+                      try {
+                        const rawMsgs = await convex.query(convexApi.messages.listMessages, {
+                          conversationId: s.conversationId as any,
+                          currentUserId: uid as any,
+                        });
+                        if (cancelled || !Array.isArray(rawMsgs)) return;
+                        const formatted = rawMsgs.map(formatConvexMessage);
+                        const dmCacheKey = `peer:${uid}:${s.otherUserId}`;
+                        messageMemoryCache.setDmMessages(dmCacheKey, formatted);
+                        void offlineStore.saveMessages(dmCacheKey, formatted);
+                        void offlineStore.saveMessages(`conv:${s.conversationId}`, formatted);
+                        prewarmedConvLastMsgRef.current[s.conversationId] = lastKey;
+                      } catch {
+                        // Background prewarm failures are non-blocking
+                      }
+                    })
+                  );
+                }
+              })();
+            }, 50);
+          }
 
           // If unreadMap / summaries reveal a peer not currently in users, restore them safely from summary or cache
-          const cachedContacts = offlineStore.getContacts(currentUser.id);
+          const cachedContacts = offlineStore.getContacts(uid);
           const summaryUsersById = new Map<string, UserProfile>();
           for (const s of summaries) {
-            if (s.otherUserId && s.otherUser && s.otherUserId !== currentUser.id) {
+            if (s.otherUserId && s.otherUser && s.otherUserId !== uid) {
               summaryUsersById.set(s.otherUserId, {
                 id: s.otherUser._id || s.otherUser.id || s.otherUserId,
                 username: s.otherUser.username,
@@ -428,30 +630,30 @@ export const AppContent: React.FC = () => {
           setUsers((prev) => {
             const existingIds = new Set(prev.map((u) => u.id));
             const additions: UserProfile[] = [];
-            for (const uid of Object.keys(newUnreadMap)) {
-              if (!existingIds.has(uid) && uid !== currentUser.id) {
+            for (const peerUid of Object.keys(newUnreadMap)) {
+              if (!existingIds.has(peerUid) && peerUid !== uid) {
                 const resolved =
-                  summaryUsersById.get(uid) ||
-                  cachedContacts.find((c) => c.id === uid);
+                  summaryUsersById.get(peerUid) ||
+                  cachedContacts.find((c) => c.id === peerUid);
                 if (resolved) {
                   additions.push(resolved);
-                  existingIds.add(uid);
+                  existingIds.add(peerUid);
                 }
               }
             }
             if (additions.length === 0) return prev;
             const next = [...prev, ...additions];
-            offlineStore.saveContacts(currentUser.id, next);
+            offlineStore.saveContacts(uid, next);
             return next;
           });
 
           // Deliveries acknowledgement: If any message sent by someone else is pending delivery ('SENT'), mark DELIVERED
-          if (currentUser?.id && isNetworkOnline()) {
+          if (isNetworkOnline()) {
             const hasPendingSent = summaries.some(
-              (s: any) => s.lastMessage && s.lastMessage.senderId !== currentUser.id && s.lastMessage.status === 'SENT'
+              (s: any) => s.lastMessage && s.lastMessage.senderId !== uid && s.lastMessage.status === 'SENT'
             );
             if (hasPendingSent) {
-              api.markMessagesDelivered(currentUser.id);
+              api.markMessagesDelivered(uid);
             }
           }
         }
@@ -461,6 +663,8 @@ export const AppContent: React.FC = () => {
     }
 
     return () => {
+      cancelled = true;
+      if (prewarmTimer) clearTimeout(prewarmTimer);
       if (unsub) unsub();
     };
   }, [currentUser?.id]);
@@ -563,13 +767,13 @@ export const AppContent: React.FC = () => {
           !window.location.hash.startsWith('#chat=') &&
           window.innerWidth >= 768
         ) {
-          setSelectedUser(res.users[0]);
+          hydrateUserSelectionSync(res.users[0]);
         }
       }
     } catch (err) {
       console.error('[App] Failed to load contacted users:', err);
     }
-  }, [currentUser?.id]);
+  }, [currentUser?.id, hydrateUserSelectionSync]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -729,21 +933,55 @@ export const AppContent: React.FC = () => {
 
     const uid = currentUser?.id;
     const cacheKey = uid ? `peer:${uid}:${peerId}` : '';
-    const isVisibleAndActive = typeof document !== 'undefined' && !document.hidden;
 
-    // Only mark as read if the recipient has actively opened the tab/window while online
-    if (isVisibleAndActive && isNetworkOnline() && uid && peerId && sendReadReceiptsRef.current) {
-      (convex as any).mutation(convexApi.messages.markConversationAsRead, {
-        currentUserId: uid,
-        peerId,
-      }).catch(() => {});
+    if (unreadMapRef.current[peerId]) {
+      unreadMapRef.current = { ...unreadMapRef.current, [peerId]: 0 };
+      setUnreadMap((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev));
     }
-
-    setUnreadMap((prev) => ({ ...prev, [peerId]: 0 }));
 
     let cancelled = false;
     let unsubWatch: (() => void) | null = null;
     let watchedConvId: string | null = null;
+    let markReadTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const mergeWithOptimistic = (formatted: MessageDto[], prev: MessageDto[]): MessageDto[] => {
+      const pendingOptimistic = prev.filter(
+        (m) =>
+          m.clientMessageId &&
+          !formatted.some(
+            (f) =>
+              (f.clientMessageId && f.clientMessageId === m.clientMessageId) ||
+              f.id === m.id
+          )
+      );
+      return [...formatted, ...pendingOptimistic];
+    };
+
+    const scheduleMarkAsRead = (convId: string) => {
+      if (!convId || !uid || !isNetworkOnline() || !sendReadReceiptsRef.current) return;
+      const isActivelyViewing =
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        (typeof document.hasFocus === 'function' ? document.hasFocus() : true);
+      if (!isActivelyViewing) return;
+
+      if (markReadTimer) clearTimeout(markReadTimer);
+      markReadTimer = setTimeout(() => {
+        markReadTimer = null;
+        if (cancelled || !isNetworkOnline() || !sendReadReceiptsRef.current) return;
+        const stillFocused =
+          typeof document !== 'undefined' &&
+          !document.hidden &&
+          (typeof document.hasFocus === 'function' ? document.hasFocus() : true);
+        if (!stillFocused) return;
+        (convex as any)
+          .mutation(convexApi.messages.markAsRead, {
+            conversationId: convId,
+            currentUserId: uid,
+          })
+          .catch(() => {});
+      }, 250);
+    };
 
     const attachWatch = (convId: string) => {
       if (!convId || !uid || watchedConvId === convId) return;
@@ -763,16 +1001,7 @@ export const AppContent: React.FC = () => {
           if (Array.isArray(currentMsgs)) {
             const formatted = currentMsgs.map(formatConvexMessage);
             setMessages((prev) => {
-              const pendingOptimistic = prev.filter(
-                (m) =>
-                  m.clientMessageId &&
-                  !formatted.some(
-                    (f) =>
-                      (f.clientMessageId && f.clientMessageId === m.clientMessageId) ||
-                      f.id === m.id
-                  )
-              );
-              const next = [...formatted, ...pendingOptimistic];
+              const next = mergeWithOptimistic(formatted, prev);
               if (cacheKey) {
                 messageMemoryCache.setDmMessages(cacheKey, next);
               }
@@ -790,18 +1019,7 @@ export const AppContent: React.FC = () => {
               if (hasIncomingSent) {
                 api.markMessagesDelivered(uid, convId);
               }
-
-              // Turn to READ ONLY if the user is actively viewing and focused on the chat window!
-              const isActivelyViewing =
-                typeof document !== 'undefined' &&
-                !document.hidden &&
-                (typeof document.hasFocus === 'function' ? document.hasFocus() : true);
-              if (isActivelyViewing && sendReadReceiptsRef.current) {
-                (convex as any).mutation(convexApi.messages.markAsRead, {
-                  conversationId: convId,
-                  currentUserId: uid,
-                }).catch(() => {});
-              }
+              scheduleMarkAsRead(convId);
             }
           }
         });
@@ -815,21 +1033,25 @@ export const AppContent: React.FC = () => {
       const memMsgs = cacheKey ? messageMemoryCache.getDmMessages(cacheKey) : undefined;
       const memConv = cacheKey ? messageMemoryCache.getDmConvInfo(cacheKey) : undefined;
       let hasCachedMessages = Boolean(memMsgs && memMsgs.length > 0);
+      let knownConvId = memConv?.conversationId;
 
       if (isPeerSwitch) {
         if (memMsgs && memMsgs.length > 0) {
-          setMessages(memMsgs);
+          setMessages((prev) => (prev === memMsgs ? prev : memMsgs));
         } else {
-          setMessages([]);
+          setMessages((prev) => (prev.length === 0 ? prev : []));
         }
         if (memConv) {
-          setActiveConvInfo(memConv);
+          setActiveConvInfo((prev) => (prev === memConv ? prev : memConv));
         } else {
-          setActiveConvInfo({});
+          setActiveConvInfo((prev) => (Object.keys(prev).length === 0 ? prev : {}));
         }
       }
-      if (memConv?.conversationId) {
-        attachWatch(memConv.conversationId);
+      if (knownConvId) {
+        attachWatch(knownConvId);
+        if (hasCachedMessages) {
+          scheduleMarkAsRead(knownConvId);
+        }
       }
 
       if (uid) {
@@ -838,27 +1060,33 @@ export const AppContent: React.FC = () => {
           if (cancelled) return;
 
           if (cachedConv) {
-            setActiveConvInfo(cachedConv);
-            if (cacheKey) {
-              messageMemoryCache.setDmConvInfo(cacheKey, cachedConv);
+            if (!memConv || !memConv.conversationId) {
+              setActiveConvInfo(cachedConv);
+              if (cacheKey) {
+                messageMemoryCache.setDmConvInfo(cacheKey, cachedConv);
+              }
             }
             if (cachedConv.conversationId) {
+              knownConvId = knownConvId || cachedConv.conversationId;
               attachWatch(cachedConv.conversationId);
             }
           }
 
           const peerMsgs = await offlineStore.getMessages(`peer:${uid}:${peerId}`);
-          const convMsgs = cachedConv?.conversationId
-            ? await offlineStore.getMessages(`conv:${cachedConv.conversationId}`)
+          const convMsgs = (knownConvId || cachedConv?.conversationId)
+            ? await offlineStore.getMessages(`conv:${knownConvId || cachedConv?.conversationId}`)
             : [];
           const cachedMsgs = convMsgs.length >= peerMsgs.length ? convMsgs : peerMsgs;
 
-          if (!cancelled && cachedMsgs.length > 0) {
+          if (!cancelled && cachedMsgs.length > 0 && (!hasCachedMessages || cachedMsgs.length > (memMsgs?.length || 0))) {
             hasCachedMessages = true;
             setMessages(cachedMsgs);
             if (cacheKey) {
               messageMemoryCache.setDmMessages(cacheKey, cachedMsgs);
             }
+          }
+          if (!cancelled && hasCachedMessages && knownConvId) {
+            scheduleMarkAsRead(knownConvId);
           }
         } catch (cacheErr) {
           console.warn('[App] Failed to hydrate cached messages:', cacheErr);
@@ -872,48 +1100,64 @@ export const AppContent: React.FC = () => {
         if (uid) {
           api.markMessagesDelivered(uid);
         }
-        const res = await api.getMessages(peerId);
-        if (cancelled) return;
 
-        const convInfo = {
-          conversationId: res.conversationId,
-          status: res.conversationStatus,
-          initiatorId: res.initiatorId,
-          isSelfVault: res.isSelfVault,
-          pinnedMessageId: res.pinnedMessageId,
-        };
-        setActiveConvInfo(convInfo);
-        if (cacheKey) {
-          messageMemoryCache.setDmConvInfo(cacheKey, convInfo);
-        }
-        if (res.messages.length > 0 || !hasCachedMessages) {
-          setMessages(res.messages);
-          if (cacheKey) {
-            messageMemoryCache.setDmMessages(cacheKey, res.messages);
+        if (knownConvId && uid) {
+          // Fast path: single Convex query when conversationId is already known
+          const rawMsgs = await convex.query(convexApi.messages.listMessages, {
+            conversationId: knownConvId as any,
+            currentUserId: uid as any,
+          });
+          if (cancelled) return;
+
+          const formatted = Array.isArray(rawMsgs) ? rawMsgs.map(formatConvexMessage) : [];
+          if (formatted.length > 0 || !hasCachedMessages) {
+            setMessages((prev) => {
+              const next = mergeWithOptimistic(formatted, prev);
+              if (cacheKey) {
+                messageMemoryCache.setDmMessages(cacheKey, next);
+              }
+              return next;
+            });
           }
-        }
+          void offlineStore.saveMessages(`conv:${knownConvId}`, formatted);
+          void offlineStore.saveMessages(`peer:${uid}:${peerId}`, formatted);
+          attachWatch(knownConvId);
+          scheduleMarkAsRead(knownConvId);
+        } else {
+          // Fallback for first-ever conversation with a peer where conversationId is not yet cached
+          const res = await api.getMessages(peerId);
+          if (cancelled) return;
 
-        if (uid) {
-          void offlineStore.saveConversationInfo(uid, peerId, convInfo);
-          if (res.conversationId) {
-            void offlineStore.saveMessages(`conv:${res.conversationId}`, res.messages);
-          }
-          void offlineStore.saveMessages(`peer:${uid}:${peerId}`, res.messages);
-        }
-
-        if (res.conversationId) {
-          attachWatch(res.conversationId);
-        }
-
-        const isUserFocused =
-          typeof document !== 'undefined' &&
-          !document.hidden &&
-          (typeof document.hasFocus === 'function' ? document.hasFocus() : true);
-        if (isUserFocused && res.conversationId && uid && sendReadReceiptsRef.current) {
-          (convex as any).mutation(convexApi.messages.markAsRead, {
+          const convInfo = {
             conversationId: res.conversationId,
-            currentUserId: uid,
-          }).catch(() => {});
+            status: res.conversationStatus,
+            initiatorId: res.initiatorId,
+            isSelfVault: res.isSelfVault,
+            pinnedMessageId: res.pinnedMessageId,
+          };
+          setActiveConvInfo(convInfo);
+          if (cacheKey) {
+            messageMemoryCache.setDmConvInfo(cacheKey, convInfo);
+          }
+          if (res.messages.length > 0 || !hasCachedMessages) {
+            setMessages(res.messages);
+            if (cacheKey) {
+              messageMemoryCache.setDmMessages(cacheKey, res.messages);
+            }
+          }
+
+          if (uid) {
+            void offlineStore.saveConversationInfo(uid, peerId, convInfo);
+            if (res.conversationId) {
+              void offlineStore.saveMessages(`conv:${res.conversationId}`, res.messages);
+            }
+            void offlineStore.saveMessages(`peer:${uid}:${peerId}`, res.messages);
+          }
+
+          if (res.conversationId) {
+            attachWatch(res.conversationId);
+            scheduleMarkAsRead(res.conversationId);
+          }
         }
       } catch (err) {
         console.error('[App] Failed to load messages (keeping cached view):', err);
@@ -924,6 +1168,7 @@ export const AppContent: React.FC = () => {
 
     return () => {
       cancelled = true;
+      if (markReadTimer) clearTimeout(markReadTimer);
       if (unsubWatch) unsubWatch();
     };
   }, [selectedUser?.id, currentUser?.id]);
@@ -1290,6 +1535,7 @@ export const AppContent: React.FC = () => {
       {selectedCircleId ? (
         <div className="h-full flex-1 flex flex-col flex w-full">
           <CircleChat
+            key={selectedCircleId}
             circleId={selectedCircleId}
             onBack={() => setSelectedCircleId(null)}
           />
@@ -1304,6 +1550,7 @@ export const AppContent: React.FC = () => {
             isSelfVault={activeConvInfo.isSelfVault || selectedUser.id === currentUser?.id}
             pinnedMessageId={activeConvInfo.pinnedMessageId}
             messages={messages}
+            initialUnreadCount={selectedUser && entryUnreadState?.peerId === selectedUser.id ? entryUnreadState.count : 0}
             isPeerTyping={!!peerTypingMap[selectedUser.id]}
             onSendMessage={handleSendMessage}
             onSendTyping={handleSendTyping}
